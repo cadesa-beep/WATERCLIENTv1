@@ -1,0 +1,47 @@
+{
+ "click": {
+  "sounds": [
+   "waterclient:click"
+  ]
+ },
+ "toggle": {
+  "sounds": [
+   "waterclient:toggle"
+  ]
+ },
+ "hit": {
+  "sounds": [
+   "waterclient:hit"
+  ]
+ },
+ "crit": {
+  "sounds": [
+   "waterclient:crit"
+  ]
+ },
+ "kill": {
+  "sounds": [
+   "waterclient:kill"
+  ]
+ },
+ "jump": {
+  "sounds": [
+   "waterclient:jump"
+  ]
+ },
+ "land": {
+  "sounds": [
+   "waterclient:land"
+  ]
+ },
+ "break": {
+  "sounds": [
+   "waterclient:break"
+  ]
+ },
+ "heartbeat": {
+  "sounds": [
+   "waterclient:heartbeat"
+  ]
+ }
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "waterclient",
+  "version": "${version}",
+  "name": "WaterClient",
+  "description": "Water-themed cosmetics and client modules.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.waterclient.WaterClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
