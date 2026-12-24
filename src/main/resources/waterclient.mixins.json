@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "dev.waterclient.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MinecraftAccessor",
+    "StringDecomposerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

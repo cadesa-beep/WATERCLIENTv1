@@ -77,7 +77,7 @@ public final class WorldHook {
             Cosmetics.draw(local, time, player.isCrouching() ? 1 : 0, moving);
         }
 
-        if (Config.on("hitbox")) hitboxes(batch, mc, cam, pt);
+        if (Config.on("hitbox") || Config.on("hitbox.combat")) hitboxes(batch, mc, cam, pt);
 
         if (Config.on("webs")) {
             for (var pos : Webs.VISIBLE) {
@@ -135,6 +135,11 @@ public final class WorldHook {
             if (!Config.on(kind)) continue;
             int color = Config.color(kind + ".c");
             if (e instanceof LivingEntity living && living.hurtTime > 0) color = Config.color("hitbox.hurt");
+            if (Config.on("hitbox.combat") && e instanceof LivingEntity && e != mc.player) {
+                double reach = mc.player.entityInteractionRange();
+                boolean inRange = e.getBoundingBox().distanceToSqr(mc.player.getEyePosition(pt)) <= reach * reach;
+                color = Config.color(inRange ? "hitbox.combat.in" : "hitbox.combat.out");
+            }
             Vec3 shift = e.getPosition(pt).subtract(e.position()).subtract(cam);
             AABB b = e.getBoundingBox().move(shift.x, shift.y, shift.z);
             float x0 = (float) b.minX, y0 = (float) b.minY, z0 = (float) b.minZ;

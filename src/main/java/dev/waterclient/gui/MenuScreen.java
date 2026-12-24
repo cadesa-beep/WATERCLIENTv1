@@ -2,52 +2,55 @@ package dev.waterclient.gui;
 
 import dev.waterclient.WaterClient;
 import dev.waterclient.config.Config;
-import dev.waterclient.render.Painter;
 import dev.waterclient.render.Cosmetics;
 import dev.waterclient.render.Effects;
-
+import dev.waterclient.render.Painter;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static dev.waterclient.render.Painter.alpha;
 import static dev.waterclient.render.Painter.mix;
 import static dev.waterclient.render.Painter.v;
 
+/** Glass window with tabs across the top and settings as cards. */
 public final class MenuScreen extends Screen {
-    private static final int BG = 0xF2051422, PANEL = 0xF0082033, CARD = 0xD00D2B42, TEXT = 0xFFE6FAFF, MUTED = 0xFF6FA8BF;
-    private static final int ROW = 24, SIDE = 92, HEAD = 30;
+    private static final int PANEL = 0xF0082033, TEXT = 0xFFE6FAFF, MUTED = 0xFF6FA8BF;
+    private static final int TOP = 62, ROW = 32, TABS_PER_ROW = 6;
     private static int category;
 
-    private final Map<String, Float> anim = new HashMap<>();
-    private float open, scroll, scrollTarget, indicator = -1, yaw = 2.6f;
+    private float open, scroll, scrollTarget, yaw = 2.6f;
     private long last = System.currentTimeMillis();
-    private Config.Option picking, sliding;
+    private Config.Option picking, sliding, typing;
     private int pickDrag; // 1 = square, 2 = hue, 3 = alpha
     private final float[] hsv = new float[3];
     private boolean rotating;
-    private long rippleAt;
-    private int rippleX, rippleY;
-
-    private int x, y, w, h, previewW;
+    private int x, y, w, h, previewW, columns;
 
     public MenuScreen() { super(Component.literal("WaterClient")); }
 
     @Override
     protected void init() {
-        w = Math.min(width - 16, 520);
-        h = Math.min(height - 16, 300);
+        w = Math.min(width - 12, 460);
+        h = Math.min(height - 12, 290);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        previewW = Config.on("ui.preview") && w >= 400 ? 140 : 0;
+        layout();
+    }
+
+    private void layout() {
+        boolean visual = category <= 6;
+        previewW = visual && Config.on("ui.preview") && w >= 360 ? 130 : 0;
+        columns = previewW == 0 && w >= 360 ? 2 : 1;
     }
 
     @Override public boolean isPauseScreen() { return false; }
@@ -63,23 +66,13 @@ public final class MenuScreen extends Screen {
         super.onClose();
     }
 
-    private float ease(String key, float target, float dt) {
-        float v = anim.getOrDefault(key, target);
-        v += (target - v) * Math.min(1, dt * 14);
-        anim.put(key, v);
-        return v;
-    }
-
-    private int listX() { return x + SIDE; }
-    private int listW() { return w - SIDE - previewW; }
-
-    private static void round(GuiGraphics g, int x, int y, int w, int h, int c) {
-        g.fill(x + 2, y, x + w - 2, y + 1, c);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, c);
-        g.fill(x, y + 2, x + w, y + h - 2, c);
-        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, c);
-        g.fill(x + 2, y + h - 1, x + w - 2, y + h, c);
-    }
+    private int tabW() { return (w - 16) / TABS_PER_ROW; }
+    private int tabX(int i) { return x + 8 + (i % TABS_PER_ROW) * tabW(); }
+    private int tabY(int i) { return y + 24 + (i / TABS_PER_ROW) * 17; }
+    private int cardW() { return (w - previewW - 16) / columns; }
+    private int cardX(int i) { return x + 8 + (i % columns) * cardW(); }
+    private int cardY(int i) { return y + TOP + (i / columns) * ROW - Math.round(scroll); }
+    private List<Config.Option> options() { return Config.in(Config.CATEGORIES[category]); }
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
@@ -88,85 +81,72 @@ public final class MenuScreen extends Screen {
         last = now;
         open = Math.min(1, open + dt * 5);
         float e = 1 - (1 - open) * (1 - open) * (1 - open);
-
-        g.pose().pushMatrix();
-        g.pose().translate(0, (1 - e) * 24);
+        float sec = (now % 3_600_000L) / 1000f;
         int accent = Config.color("ui.accent") | 0xFF000000;
 
-        float sec = (now % 3_600_000L) / 1000f;
-        round(g, x - 1, y - 1, w + 2, h + 2, alpha(accent, .55f));
-        round(g, x, y, w, h, BG);
-        g.fillGradient(x + 2, y + 2, x + w - 2, y + h - 2, 0x400E6FA0, 0x00000000);
+        g.pose().pushMatrix();
+        g.pose().translate(0, (e - 1) * 20);
+        g.fillGradient(x, y, x + w, y + h, 0xF4072238, 0xF402080F);
+        g.fillGradient(x, y, x + 2, y + h, accent, 0xFF0A3A70);
+        g.fill(x, y, x + w, y + 1, alpha(accent, .8f));
         Water.bubbles(g, x, y, w, h, sec);
-        round(g, x, y, SIDE, h, PANEL);
-        Water.waves(g, x + 2, y + h - 2, w - 4, 16, sec, accent);
-        Water.drop(g, x + 8, y + 9, accent);
-        g.drawString(font, "WaterClient", x + 20, y + 11, TEXT, true);
-        Water.waves(g, x + 8, y + 26, SIDE - 16, 3, sec * 2, accent);
+        Water.waves(g, x + 2, y + h, w - 2, 12, sec, accent);
+        Water.drop(g, x + 9, y + 7, accent);
+        g.drawString(font, "WaterClient", x + 21, y + 8, TEXT, true);
 
-        indicator = indicator < 0 ? category : indicator + (category - indicator) * Math.min(1, dt * 14);
-        int iy = y + HEAD + 4 + Math.round(indicator * 18);
-        round(g, x + 6, iy, SIDE - 12, 16, alpha(accent, .22f));
-        g.fill(x + 6, iy + 2, x + 8, iy + 14, accent);
         for (int i = 0; i < Config.CATEGORIES.length; i++) {
-            boolean hover = inside(mx, my, x + 6, y + HEAD + 4 + i * 18, SIDE - 12, 16);
-            g.drawString(font, Config.CATEGORIES[i], x + 16, y + HEAD + 8 + i * 18, i == category || hover ? TEXT : MUTED, false);
+            boolean hover = inside(mx, my, tabX(i), tabY(i), tabW() - 3, 15);
+            g.fill(tabX(i), tabY(i), tabX(i) + tabW() - 3, tabY(i) + 15, i == category ? alpha(accent, .35f) : hover ? 0x40FFFFFF : 0x18FFFFFF);
+            if (i == category) g.fill(tabX(i), tabY(i) + 14, tabX(i) + tabW() - 3, tabY(i) + 15, accent);
+            String name = Config.CATEGORIES[i];
+            g.drawString(font, name, tabX(i) + (tabW() - 3 - font.width(name)) / 2, tabY(i) + 4, i == category ? TEXT : MUTED, false);
         }
-
-        g.drawString(font, Config.CATEGORIES[category], listX() + 12, y + 11, TEXT, true);
-        boolean hoverReset = inside(mx, my, listX() + listW() - 48, y + 6, 40, 17);
-        round(g, listX() + listW() - 48, y + 6, 40, 17, hoverReset ? alpha(accent, .45f) : CARD);
-        g.drawString(font, "Reset", listX() + listW() - 41, y + 11, TEXT, false);
+        g.drawString(font, "Reset", x + w - 34, y + 8, inside(mx, my, x + w - 40, y + 4, 36, 16) ? TEXT : MUTED, false);
 
         scroll += (scrollTarget - scroll) * Math.min(1, dt * 16);
-        List<Config.Option> options = Config.in(Config.CATEGORIES[category]);
-        g.enableScissor(listX(), y + HEAD, listX() + listW(), y + h - 6);
-        for (int i = 0; i < options.size(); i++) {
-            Config.Option o = options.get(i);
-            int ry = y + HEAD + i * ROW - Math.round(scroll);
-            if (ry < y + HEAD - ROW || ry > y + h) continue;
-            int rx = listX() + 8, rw = listW() - 16;
-            float hov = ease(o.key + "h", picking == null && inside(mx, my, rx, ry, rw, ROW - 3) ? 1 : 0, dt);
-            round(g, rx, ry, rw, ROW - 3, mix(CARD, 0xF0154563, hov));
-            g.drawString(font, o.label, rx + 8, ry + 7, TEXT, false);
-            int right = rx + rw - 8;
-            switch (o.type) {
-                case TOGGLE -> {
-                    float t = ease(o.key, o.value, dt);
-                    round(g, right - 24, ry + 5, 24, 11, mix(0xFF17405A, accent, t));
-                    round(g, right - 22 + Math.round(t * 13), ry + 6, 9, 9, 0xFFFFFFFF);
-                }
-                case SLIDER -> {
-                    float t = ease(o.key, (o.value - o.min) / (o.max - o.min), dt);
-                    int sx = right - 80;
-                    g.fill(sx, ry + 9, sx + 80, ry + 12, 0xFF17405A);
-                    g.fill(sx, ry + 9, sx + Math.round(t * 80), ry + 12, accent);
-                    round(g, sx + Math.round(t * 80) - 3, ry + 6, 7, 9, 0xFFFFFFFF);
-                    String s = o.max > 20 ? String.valueOf(Math.round(o.value)) : String.format("%.2f", o.value);
-                    g.drawString(font, s, sx - 8 - font.width(s), ry + 7, MUTED, false);
-                }
-                case CHOICE -> {
-                    String s = o.choices[Math.round(o.value)];
-                    round(g, right - 96, ry + 3, 96, 15, alpha(accent, .25f));
-                    g.drawString(font, "<", right - 91, ry + 7, MUTED, false);
-                    g.drawString(font, ">", right - 9, ry + 7, MUTED, false);
-                    g.drawString(font, s, right - 48 - font.width(s) / 2, ry + 7, TEXT, false);
-                }
-                case COLOR -> {
-                    round(g, right - 30, ry + 4, 30, 13, 0xFFFFFFFF);
-                    g.fill(right - 29, ry + 5, right - 1, ry + 16, o.color | 0xFF000000);
-                    String s = String.format("#%08X", o.color);
-                    g.drawString(font, s, right - 36 - font.width(s), ry + 7, MUTED, false);
-                }
-            }
-        }
+        List<Config.Option> list = options();
+        g.enableScissor(x + 4, y + TOP, x + w - previewW - 4, y + h - 6);
+        for (int i = 0; i < list.size(); i++) card(g, list.get(i), cardX(i), cardY(i), cardW() - 4, mx, my, accent);
         g.disableScissor();
 
         if (previewW > 0) preview(g, dt);
         if (picking != null) picker(g);
-        float age = (now - rippleAt) / 500f;
-        if (age < 1) Water.ripple(g, rippleX, rippleY, age * 18, alpha(accent, 1 - age));
         g.pose().popMatrix();
+    }
+
+    private void card(GuiGraphics g, Config.Option o, int cx, int cy, int cw, int mx, int my, int accent) {
+        if (cy > y + h || cy + ROW < y + TOP) return;
+        boolean hover = picking == null && inside(mx, my, cx, cy, cw, ROW - 4);
+        boolean active = o.type == Config.Type.TOGGLE && o.value > .5f;
+        g.fill(cx, cy, cx + cw, cy + ROW - 4, hover ? 0xD0144462 : 0xB00C2A42);
+        g.fill(cx, cy, cx + 2, cy + ROW - 4, active ? accent : 0xFF17405A);
+        g.enableScissor(cx, cy, cx + cw, cy + ROW - 4);
+        g.drawString(font, o.label, cx + 8, cy + 5, TEXT, false);
+        int low = cy + 17;
+        switch (o.type) {
+            case TOGGLE -> g.drawString(font, active ? "ON" : "OFF", cx + 8, low, active ? accent : MUTED, false);
+            case SLIDER -> {
+                String s = o.whole() ? String.valueOf(Math.round(o.value)) : String.format("%.2f", o.value);
+                int track = cw - 56;
+                float t = (o.value - o.min) / (o.max - o.min);
+                g.fill(cx + 8, low + 3, cx + 8 + track, low + 5, 0xFF17405A);
+                g.fill(cx + 8, low + 3, cx + 8 + Math.round(track * t), low + 5, accent);
+                g.fill(cx + 6 + Math.round(track * t), low, cx + 10 + Math.round(track * t), low + 8, 0xFFFFFFFF);
+                g.drawString(font, s, cx + cw - 6 - font.width(s), low, MUTED, false);
+            }
+            case CHOICE -> g.drawString(font, "< " + o.choices[Math.round(o.value)] + " >", cx + 8, low, accent, false);
+            case COLOR -> {
+                g.fill(cx + 8, low, cx + 40, low + 8, 0xFFFFFFFF);
+                g.fill(cx + 9, low + 1, cx + 39, low + 7, o.color | 0xFF000000);
+                g.drawString(font, String.format("#%08X", o.color), cx + 46, low, MUTED, false);
+            }
+            case TEXT -> {
+                boolean on = typing == o;
+                String cursor = on && System.currentTimeMillis() / 400 % 2 == 0 ? "_" : "";
+                g.drawString(font, o.text + cursor, cx + 8, low, on ? accent : MUTED, false);
+            }
+        }
+        g.disableScissor();
     }
 
     // ---------------- live preview: a tiny software renderer over the same geometry ----------------
@@ -174,7 +154,7 @@ public final class MenuScreen extends Screen {
     private record Face(float[] xs, float[] ys, float depth, int color) {}
 
     private void preview(GuiGraphics g, float dt) {
-        int px = x + w - previewW + 4, py = y + 8, pw = previewW - 12, ph = h - 16;
+        int px = x + w - previewW + 2, py = y + TOP, pw = previewW - 8, ph = h - TOP - 6;
         float time = (System.currentTimeMillis() % 3_600_000L) / 1000f;
         String cat = Config.CATEGORIES[category];
         if (cat.equals("Sky")) {
@@ -264,7 +244,7 @@ public final class MenuScreen extends Screen {
     private void picker(GuiGraphics g) {
         int px = pickX(), py = pickY();
         g.fill(x, y, x + w, y + h, 0x99000000);
-        round(g, px, py, 150, 150, PANEL);
+        g.fill(px, py, px + 150, py + 150, PANEL);
         g.drawString(font, picking.label, px + 10, py + 8, TEXT, false);
         for (int i = 0; i < 130; i++) {
             g.fillGradient(px + 10 + i, py + 22, px + 11 + i, py + 102, Painter.hsv(hsv[0], i / 129f, 1, 255), 0xFF000000);
@@ -299,10 +279,10 @@ public final class MenuScreen extends Screen {
     private static float clamp(float f) { return Math.max(0, Math.min(1, f)); }
 
     private void slideTo(double mx) {
-        int right = listX() + listW() - 16;
-        float t = clamp((float) (mx - (right - 80)) / 80f);
+        int i = options().indexOf(sliding);
+        float t = clamp((float) (mx - cardX(i) - 8) / (cardW() - 60));
         float value = sliding.min + t * (sliding.max - sliding.min);
-        sliding.value = sliding.max > 20 ? Math.round(value) : value;
+        sliding.value = sliding.whole() ? Math.round(value) : value;
     }
 
     // ---------------- input ----------------
@@ -314,9 +294,7 @@ public final class MenuScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         double mx = event.x(), my = event.y();
-        rippleX = (int) mx;
-        rippleY = (int) my;
-        rippleAt = System.currentTimeMillis();
+        typing = null;
         if (picking != null) {
             int px = pickX(), py = pickY();
             if (inside(mx, my, px + 10, py + 22, 130, 80)) pickDrag = 1;
@@ -327,51 +305,72 @@ public final class MenuScreen extends Screen {
             return true;
         }
         for (int i = 0; i < Config.CATEGORIES.length; i++) {
-            if (inside(mx, my, x + 6, y + HEAD + 4 + i * 18, SIDE - 12, 16)) {
+            if (inside(mx, my, tabX(i), tabY(i), tabW() - 3, 15)) {
                 category = i;
                 scroll = scrollTarget = 0;
+                layout();
                 WaterClient.play("click");
                 return true;
             }
         }
-        if (inside(mx, my, listX() + listW() - 48, y + 6, 40, 17)) {
-            Config.in(Config.CATEGORIES[category]).forEach(Config.Option::reset);
+        if (inside(mx, my, x + w - 40, y + 4, 36, 16)) {
+            options().forEach(Config.Option::reset);
             WaterClient.play("toggle");
             return true;
         }
-        if (previewW > 0 && inside(mx, my, x + w - previewW, y, previewW, h)) {
+        if (previewW > 0 && inside(mx, my, x + w - previewW, y + TOP, previewW, h - TOP)) {
             rotating = true;
             return true;
         }
-        if (!inside(mx, my, listX(), y + HEAD, listW(), h - HEAD - 6)) return false;
-        List<Config.Option> options = Config.in(Config.CATEGORIES[category]);
-        int i = (int) ((my - y - HEAD + scroll) / ROW);
-        if (i < 0 || i >= options.size()) return false;
-        Config.Option o = options.get(i);
-        int right = listX() + listW() - 16;
-        switch (o.type) {
-            case TOGGLE -> {
-                o.value = o.value > .5f ? 0 : 1;
-                WaterClient.play("toggle");
-            }
-            case CHOICE -> {
-                boolean back = event.button() == 1 || (mx >= right - 96 && mx < right - 48);
-                int n = o.choices.length;
-                o.value = (Math.round(o.value) + (back ? n - 1 : 1)) % n;
-                WaterClient.play("click");
-            }
-            case SLIDER -> {
-                if (mx >= right - 86) {
+        if (my < y + TOP || my >= y + h - 6) return false;
+        List<Config.Option> list = options();
+        for (int i = 0; i < list.size(); i++) {
+            if (!inside(mx, my, cardX(i), cardY(i), cardW() - 4, ROW - 4)) continue;
+            Config.Option o = list.get(i);
+            switch (o.type) {
+                case TOGGLE -> {
+                    o.value = o.value > .5f ? 0 : 1;
+                    WaterClient.play("toggle");
+                }
+                case CHOICE -> {
+                    boolean back = event.button() == 1;
+                    int n = o.choices.length;
+                    o.value = (Math.round(o.value) + (back ? n - 1 : 1)) % n;
+                    WaterClient.play("click");
+                }
+                case SLIDER -> {
                     sliding = o;
                     slideTo(mx);
                 }
+                case COLOR -> {
+                    picking = o;
+                    pickDrag = 0;
+                    java.awt.Color.RGBtoHSB((o.color >> 16) & 255, (o.color >> 8) & 255, o.color & 255, hsv);
+                    WaterClient.play("click");
+                }
+                case TEXT -> typing = o;
             }
-            case COLOR -> {
-                picking = o;
-                pickDrag = 0;
-                java.awt.Color.RGBtoHSB((o.color >> 16) & 255, (o.color >> 8) & 255, o.color & 255, hsv);
-                WaterClient.play("click");
-            }
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (typing == null) return super.charTyped(event);
+        int code = event.codepoint();
+        if (code >= 32 && code != 167 && typing.text.length() < 24) typing.text += Character.toString(code);
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (typing == null) return super.keyPressed(event);
+        int key = event.key();
+        if (key == GLFW.GLFW_KEY_BACKSPACE && !typing.text.isEmpty()) {
+            typing.text = typing.text.substring(0, typing.text.length() - 1);
+        } else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_ESCAPE) {
+            typing = null;
         }
         return true;
     }
@@ -395,7 +394,8 @@ public final class MenuScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         if (picking != null) return true;
-        int max = Math.max(0, Config.in(Config.CATEGORIES[category]).size() * ROW - (h - HEAD - 6));
+        int rows = (options().size() + columns - 1) / columns;
+        int max = Math.max(0, rows * ROW - (h - TOP - 6));
         scrollTarget = Math.max(0, Math.min(max, scrollTarget - (float) sy * ROW));
         return true;
     }

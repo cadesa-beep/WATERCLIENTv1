@@ -4,7 +4,8 @@ import dev.waterclient.config.Config;
 import dev.waterclient.render.Effects;
 import dev.waterclient.render.WorldHook;
 import dev.waterclient.gui.MenuScreen;
-import dev.waterclient.gui.Watermark;
+import dev.waterclient.gui.Hud;
+import dev.waterclient.combat.FastPlace;
 import dev.waterclient.combat.ShieldDoubleClick;
 import dev.waterclient.combat.AxeSwap;
 import dev.waterclient.world.Webs;
@@ -68,17 +69,7 @@ public final class WaterClient implements ClientModInitializer {
         });
         ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> play("break"));
 
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("waterclient", "watermark"), Watermark::draw);
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("waterclient", "crosshair"), (g, delta) -> {
-            Minecraft mc = Minecraft.getInstance();
-            if (!Config.on("crosshair") || mc.options.hideGui || !mc.options.getCameraType().isFirstPerson()) return;
-            int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2, c = Config.color("crosshair.color");
-            for (int i = 0; i < 24; i++) {
-                int x = cx + (int) Math.round(Math.cos(i * Math.PI / 12) * 7);
-                int y = cy + (int) Math.round(Math.sin(i * Math.PI / 12) * 7);
-                g.fill(x, y, x + 1, y + 1, c);
-            }
-        });
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("waterclient", "hud"), Hud::draw);
     }
 
     private static void tick(Minecraft mc) {
@@ -91,6 +82,7 @@ public final class WaterClient implements ClientModInitializer {
         var p = mc.player;
         ticks++;
         AxeSwap.tick(p);
+        FastPlace.tick(mc);
         Webs.tick(mc);
 
         boolean ground = p.onGround();

@@ -17,7 +17,7 @@ import java.util.Map;
 
 /** All settings live here; the menu is generated from this registry. */
 public final class Config {
-    public enum Type { TOGGLE, SLIDER, CHOICE, COLOR }
+    public enum Type { TOGGLE, SLIDER, CHOICE, COLOR, TEXT }
 
     public static final class Option {
         public final String category, key, label;
@@ -29,6 +29,9 @@ public final class Config {
         /** ARGB for colour options */
         public int color;
         private final int defColor;
+        public String text = "", defText = "";
+
+        public boolean whole() { return max > 20 || label.contains("(ticks)"); }
 
         Option(String category, String key, String label, Type type, float def, float min, float max, int color, String[] choices) {
             this.category = category; this.key = key; this.label = label; this.type = type;
@@ -36,10 +39,10 @@ public final class Config {
             this.color = color; this.defColor = color; this.choices = choices;
         }
 
-        public void reset() { value = def; color = defColor; }
+        public void reset() { value = def; color = defColor; text = defText; }
     }
 
-    public static final String[] CATEGORIES = {"Wings", "Halo", "Cosmetics", "Hitboxes", "Blocks", "Sky", "Particles", "Sounds", "Combat", "Client"};
+    public static final String[] CATEGORIES = {"Wings", "Halo", "Cosmetics", "Hitboxes", "Blocks", "Sky", "Particles", "Sounds", "Combat", "HUD", "Client"};
     private static final Map<String, Option> OPTIONS = new LinkedHashMap<>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static String cat;
@@ -82,8 +85,6 @@ public final class Config {
         color("orbs.color", "Shard colour", 0xFF7FE9FF);
         slider("orbs.count", "Shard count", 4f, 1f, 12f);
         toggle("others", "Show cosmetics on other players", false);
-        toggle("crosshair", "Custom crosshair dot ring", false);
-        color("crosshair.color", "Crosshair colour", 0xD0BFF4FF);
 
         cat = "Hitboxes";
         toggle("hitbox", "Enable hitboxes", false);
@@ -159,15 +160,46 @@ public final class Config {
         }
 
         cat = "Combat";
+        toggle("hitbox.combat", "Combat hitboxes", false);
+        color("hitbox.combat.out", "Out of range colour", 0xFF35D0FF);
+        color("hitbox.combat.in", "In range colour", 0xFFFF4D5E);
+        toggle("fastplace", "Fast place", false);
+        slider("fastplace.min", "Min delay (ticks)", 1f, 1f, 4f);
+        slider("fastplace.max", "Max delay (ticks)", 3f, 1f, 4f);
         toggle("shieldclick", "Shield double click", false);
         slider("shieldclick.min", "Min delay (ms)", 50f, 0f, 500f);
         slider("shieldclick.max", "Max delay (ms)", 70f, 0f, 500f);
         toggle("axeswap", "Axe swap on shield", false);
         slider("axeswap.back", "Swap back (ticks)", 4f, 2f, 40f);
 
-        cat = "Client";
+        cat = "HUD";
         toggle("watermark", "Watermark", true);
-        toggle("watermark.fps", "Show FPS in watermark", true);
+        text("watermark.text", "Watermark text", "WaterClient");
+        color("watermark.c1", "Watermark left colour", 0xFF1E6BFF);
+        color("watermark.c2", "Watermark right colour", 0xFF5FF0FF);
+        hud("watermark", 0, 100, 1.5f);
+        toggle("fps", "FPS counter", true);
+        text("fps.label", "FPS label", "FPS");
+        color("fps.color", "FPS colour", 0xFFBFF4FF);
+        toggle("fps.bg", "FPS background", false);
+        toggle("fps.fake", "Fake FPS", false);
+        slider("fps.value", "Fake FPS value", 500f, 1f, 5000f);
+        slider("fps.jitter", "Fake FPS jitter", 15f, 0f, 200f);
+        hud("fps", 0, 0, 1f);
+        toggle("name", "Name tag on HUD", false);
+        toggle("name.spoof", "Fake name (only you see it)", false);
+        text("name.text", "Fake name", "Steve");
+        color("name.color", "Name colour", 0xFF7FE9FF);
+        hud("name", 0, 6, 1f);
+        toggle("inv", "Inventory HUD", false);
+        color("inv.bg", "Inventory background", 0x90041826);
+        color("inv.border", "Inventory border", 0xC035D0FF);
+        toggle("inv.slots", "Show slot squares", true);
+        hud("inv", 100, 100, 1f);
+        toggle("crosshair", "Custom crosshair ring", false);
+        color("crosshair.color", "Crosshair colour", 0xD0BFF4FF);
+
+        cat = "Client";
         color("ui.accent", "Menu accent", 0xFF35D0FF);
         slider("ui.anim", "Animation speed", 1f, .25f, 3f);
         slider("ui.dim", "Background dim", .45f, 0f, .85f);
@@ -181,6 +213,20 @@ public final class Config {
     private static void choice(String k, String l, int d, String... c) { add(new Option(cat, k, l, Type.CHOICE, d, 0, c.length - 1, 0, c)); }
     private static void color(String k, String l, int d) { add(new Option(cat, k, l, Type.COLOR, 0, 0, 0, d, null)); }
 
+    private static void text(String k, String l, String d) {
+        Option o = new Option(cat, k, l, Type.TEXT, 0, 0, 0, 0, null);
+        o.text = d;
+        o.defText = d;
+        add(o);
+    }
+    private static void hud(String k, float x, float y, float scale) {
+        String n = Character.toUpperCase(k.charAt(0)) + k.substring(1);
+        slider(k + ".x", n + " X position %", x, 0f, 100f);
+        slider(k + ".y", n + " Y position %", y, 0f, 100f);
+        slider(k + ".scale", n + " scale", scale, .5f, 3f);
+    }
+
+    public static String text(String key) { return OPTIONS.get(key).text; }
     public static boolean on(String key) { return OPTIONS.get(key).value > .5f; }
     public static float num(String key) { return OPTIONS.get(key).value; }
     public static int pick(String key) { return Math.round(OPTIONS.get(key).value); }
@@ -201,7 +247,8 @@ public final class Config {
             for (Option o : OPTIONS.values()) {
                 JsonElement e = json.get(o.key);
                 if (e == null) continue;
-                if (o.type == Type.COLOR) o.color = e.getAsInt();
+                if (o.type == Type.TEXT) o.text = e.getAsString();
+                else if (o.type == Type.COLOR) o.color = e.getAsInt();
                 else o.value = Math.max(o.min, Math.min(o.max, e.getAsFloat()));
             }
         } catch (Exception e) {
@@ -212,7 +259,8 @@ public final class Config {
     public static void save() {
         JsonObject json = new JsonObject();
         for (Option o : OPTIONS.values()) {
-            json.add(o.key, o.type == Type.COLOR ? new JsonPrimitive(o.color) : new JsonPrimitive(o.value));
+            if (o.type == Type.TEXT) json.addProperty(o.key, o.text);
+            else json.add(o.key, o.type == Type.COLOR ? new JsonPrimitive(o.color) : new JsonPrimitive(o.value));
         }
         try {
             Files.writeString(file(), GSON.toJson(json));
