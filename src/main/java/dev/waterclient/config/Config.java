@@ -1,7 +1,10 @@
 package dev.waterclient.config;
 
 
+import dev.waterclient.render.Capes;
+import dev.waterclient.world.Afk;
 import dev.waterclient.world.ItemRules;
+import dev.waterclient.world.Presets;
 import dev.waterclient.world.Optimizer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -45,9 +48,9 @@ public final class Config {
         public void reset() { value = def; color = defColor; text = defText; }
     }
 
-    public static final String[] GROUPS = {"Cosmetics", "World", "Combat", "HUD", "Client"};
-    public static final String[][] SECTIONS = {{"Wings", "Halo", "Extras", "Particles"}, {"Sky", "Blocks", "Hitboxes", "Items"},
-            {"Combat"}, {"HUD", "AppleSkin", "Chat", "Tab"}, {"Optimization", "Sounds", "Client"}};
+    public static final String[] GROUPS = {"Cosmetics", "World", "Combat", "HUD", "Client", "Presets"};
+    public static final String[][] SECTIONS = {{"Wings", "Halo", "Capes", "Extras", "Particles"}, {"Sky", "Blocks", "Hitboxes", "Items"},
+            {"Combat", "PvP"}, {"HUD", "Status", "AppleSkin", "Chat", "Tab"}, {"Optimization", "AFK", "Sounds", "Client"}, {"Presets"}};
     private static final Map<String, Option> OPTIONS = new LinkedHashMap<>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static String cat;
@@ -78,6 +81,15 @@ public final class Config {
         slider("halo.tilt", "Tilt", 0f, -30f, 30f);
         toggle("halo.glow", "Glow", true);
         toggle("halo.rainbow", "Rainbow", false);
+
+        cat = "Capes";
+        toggle("cape", "Custom cape", false);
+        text("cape.file", "Picture name", "");
+        action("cape.next", "Use next picture in folder", () -> Capes.next());
+        action("cape.folder", "Open cape folder", () -> Capes.openFolder());
+        choice("cape.res", "Picture detail", 1, "Low", "Medium", "High");
+        slider("cape.flow", "Cape movement", 1f, 0f, 2f);
+        slider("cape.length", "Cape length", 1f, .6f, 1.4f);
 
         cat = "Extras";
         toggle("hat", "Cone hat", false);
@@ -252,7 +264,13 @@ public final class Config {
         color("tab.self", "My name colour", 0xFF5FF0FF);
 
         cat = "Optimization";
+        action("opt.max", "MAX FPS preset (one click)", () -> Optimizer.maxFps());
         action("opt.video", "Apply fast video settings", () -> Optimizer.fastVideo());
+        toggle("opt.unfocused", "Limit FPS when tabbed out", true);
+        slider("opt.unfocused.fps", "Tabbed-out FPS", 30f, 10f, 60f);
+        toggle("opt.xp", "Hide XP orbs", false);
+        toggle("opt.arrows", "Hide far arrows", false);
+        toggle("opt.stands", "Hide all armour stands", false);
         toggle("opt.particles", "Reduce game particles", false);
         slider("opt.particles.keep", "Particles kept %", 30f, 0f, 100f);
         toggle("opt.cull", "Hide far entities", false);
@@ -262,6 +280,45 @@ public final class Config {
         toggle("opt.weather", "Hide rain and snow", false);
         toggle("opt.auto", "Pause cosmetics on low FPS", true);
         slider("opt.auto.fps", "Pause below FPS", 45f, 20f, 240f);
+
+        cat = "Status";
+        toggle("effects", "Potion effect timers", true);
+        toggle("effects.flash", "Flash when nearly over", true);
+        hud("effects", 100, 30, 1f);
+        toggle("armor", "Armour durability", true);
+        toggle("armor.percent", "Show as percent", true);
+        slider("armor.warn", "Warn below %", 15f, 0f, 60f);
+        toggle("armor.sound", "Warning sound", true);
+        hud("armor", 0, 55, 1f);
+        toggle("mend", "Mend helper", true);
+        hud("mend", 100, 65, 1f);
+
+        cat = "PvP";
+        action("pvp.video", "Apply PvP view settings", () -> Optimizer.pvpVideo());
+        toggle("pvp.counts", "Totem, pearl, gapple counts", true);
+        toggle("pvp.cps", "Clicks per second", true);
+        toggle("pvp.ping", "Ping", true);
+        toggle("pvp.coords", "Coordinates", false);
+        color("pvp.color", "Text colour", 0xFFE8F6FF);
+        toggle("pvp.totemwarn", "Warn when no totem in offhand", false);
+        hud("pvp", 0, 35, 1f);
+
+        cat = "Presets";
+        action("preset.fps", "Max FPS", () -> Presets.maxFps());
+        action("preset.pvp", "PvP", () -> Presets.pvp());
+        action("preset.style", "Cosmetic showcase", () -> Presets.showcase());
+        action("preset.default", "Reset everything to default", () -> Presets.defaults());
+        for (int i = 1; i <= 3; i++) {
+            int slot = i;
+            action("preset.save" + i, "Save my settings to slot " + i, () -> Presets.save(slot));
+            action("preset.load" + i, "Load slot " + i, () -> Presets.load(slot));
+        }
+
+        cat = "AFK";
+        action("afk.now", "Start AFK mode now", () -> Afk.start(net.minecraft.client.Minecraft.getInstance()));
+        slider("afk.auto", "Auto AFK after minutes (0 = off)", 0f, 0f, 30f);
+        slider("afk.fps", "AFK frame cap", 10f, 10f, 30f);
+        toggle("afk.damage", "Wake up if I take damage", true);
 
         cat = "Client";
         choice("perf.quality", "Detail", 1, "Low", "Medium", "High");
@@ -312,10 +369,16 @@ public final class Config {
 
     private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("waterclient-v3.json"); }
 
-    public static void load() {
+    public static void load() { read(file()); }
+
+    public static void save() { write(file()); }
+
+    public static void resetAll() { OPTIONS.values().forEach(Option::reset); }
+
+    public static void read(Path path) {
         try {
-            if (!Files.exists(file())) return;
-            JsonObject json = GSON.fromJson(Files.readString(file()), JsonObject.class);
+            if (!Files.exists(path)) return;
+            JsonObject json = GSON.fromJson(Files.readString(path), JsonObject.class);
             for (Option o : OPTIONS.values()) {
                 JsonElement e = json.get(o.key);
                 if (e == null) continue;
@@ -328,14 +391,14 @@ public final class Config {
         }
     }
 
-    public static void save() {
+    public static void write(Path path) {
         JsonObject json = new JsonObject();
         for (Option o : OPTIONS.values()) {
             if (o.type == Type.TEXT) json.addProperty(o.key, o.text);
             else json.add(o.key, o.type == Type.COLOR ? new JsonPrimitive(o.color) : new JsonPrimitive(o.value));
         }
         try {
-            Files.writeString(file(), GSON.toJson(json));
+            Files.writeString(path, GSON.toJson(json));
         } catch (Exception e) {
             System.err.println("[WaterClient] could not save config: " + e);
         }

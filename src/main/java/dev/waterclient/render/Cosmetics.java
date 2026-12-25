@@ -15,6 +15,7 @@ public final class Cosmetics {
     public static void draw(Painter p, float time, float crouch, float moving) {
         if (Config.on("wings")) wings(p, time, crouch, moving);
         if (Config.on("halo")) halo(p, time, crouch);
+        if (Config.on("cape")) cape(p, time, crouch, moving);
         if (Config.on("hat")) hat(p, crouch);
         if (Config.on("aura")) aura(p, time);
         if (Config.on("orbs")) orbs(p, time);
@@ -266,6 +267,32 @@ public final class Cosmetics {
             float shade = i % 2 == 0 ? 1f : .7f;
             p.tri(m[i], m[(i + 1) % 4], top, Painter.shade(color, shade), glow);
             p.tri(m[i], m[(i + 1) % 4], bot, Painter.shade(color, shade * .8f), glow);
+        }
+    }
+
+    // ---------------- cape ----------------
+
+    private static void cape(Painter p, float time, float crouch, float moving) {
+        int[][] grid = Capes.grid();
+        if (grid == null) return;
+        int rows = grid.length, cols = grid[0].length;
+        float flow = Config.num("cape.flow"), length = Config.num("cape.length");
+        float angle = .12f + crouch * .45f + moving * .8f * flow;
+        float top = 1.43f - crouch * .2f, back = -.15f - crouch * .1f, width = .62f;
+        for (int r = 0; r < rows; r++) {
+            float t0 = r / (float) rows, t1 = (r + 1) / (float) rows;
+            float w0 = (float) Math.sin(time * 3 - t0 * 4) * .04f * flow * t0, w1 = (float) Math.sin(time * 3 - t1 * 4) * .04f * flow * t1;
+            float y0 = top - t0 * length * (float) Math.cos(angle), y1 = top - t1 * length * (float) Math.cos(angle);
+            float z0 = back - t0 * length * (float) Math.sin(angle) - w0, z1 = back - t1 * length * (float) Math.sin(angle) - w1;
+            // neighbouring cells of the same colour are merged into one quad
+            for (int c = 0; c < cols; ) {
+                int colour = grid[r][c], end = c + 1;
+                while (end < cols && grid[r][end] == colour) end++;
+                // viewed from behind, the picture reads left to right
+                float x0 = width / 2 - width * c / cols, x1 = width / 2 - width * end / cols;
+                p.quad(v(x0, y0, z0), v(x1, y0, z0), v(x1, y1, z1), v(x0, y1, z1), colour);
+                c = end;
+            }
         }
     }
 

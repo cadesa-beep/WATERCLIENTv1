@@ -6,7 +6,11 @@ import dev.waterclient.render.WorldHook;
 import dev.waterclient.gui.MenuScreen;
 import dev.waterclient.gui.AppleSkin;
 import dev.waterclient.gui.BetterTab;
+import dev.waterclient.gui.StatusHud;
+import dev.waterclient.world.Afk;
+import dev.waterclient.world.MendAid;
 import dev.waterclient.world.Optimizer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import dev.waterclient.gui.Hud;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -46,12 +50,27 @@ public final class WaterClient implements ClientModInitializer {
         KeyMapping menu = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.waterclient.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
 
+        KeyMapping afk = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.waterclient.afk", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, KeyMapping.Category.MISC));
+        KeyMapping mend = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.waterclient.mend", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, KeyMapping.Category.MISC));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(Optimizer::restoreCap);
+
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (menu.consumeClick()) if (mc.screen == null) mc.setScreen(new MenuScreen());
+            while (afk.consumeClick()) {
+                if (Afk.active()) Afk.stop();
+                else Afk.start(mc);
+            }
+            Afk.tick(mc);
+            while (mend.consumeClick()) MendAid.press(mc);
             tick(mc);
         });
         ClientPreAttackCallback.EVENT.register((mc, player, clickCount) -> {
-            if (clickCount > 0) AxeSwap.beforeClick(mc, player);
+            if (clickCount > 0) {
+                StatusHud.click();
+                AxeSwap.beforeClick(mc, player);
+            }
             return false;
         });
         // hide the vanilla outline while the custom one is on
@@ -88,9 +107,10 @@ public final class WaterClient implements ClientModInitializer {
         if (mc.level != lastLevel) {
             lastLevel = mc.level;
             lastHit = null;
+            MendAid.reset();
             Effects.clear();
         }
-        if (mc.level == null || mc.player == null || mc.isPaused()) return;
+        if (mc.level == null || mc.player == null || mc.isPaused() || Afk.active()) return;
         var p = mc.player;
         ticks++;
         AxeSwap.tick(p);

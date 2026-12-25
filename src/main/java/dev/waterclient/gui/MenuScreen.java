@@ -2,6 +2,7 @@ package dev.waterclient.gui;
 
 import dev.waterclient.WaterClient;
 import dev.waterclient.config.Config;
+import dev.waterclient.render.Capes;
 import dev.waterclient.render.Cosmetics;
 import dev.waterclient.render.Painter;
 import net.minecraft.client.gui.GuiGraphics;
@@ -13,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -23,8 +25,8 @@ import static dev.waterclient.render.Painter.v;
 
 /** Flat, low-cost menu: groups across the top, sections down the side. */
 public final class MenuScreen extends Screen {
-    private static final int BG = 0xFA0B1117, BAR = 0xFF101922, ROWBG = 0xFF131E28, HOVER = 0xFF192834,
-            OFF = 0xFF2A3946, TEXT = 0xFFE8F1F7, MUTED = 0xFF7D93A5;
+    private static final int BG = 0xB80C1822, BAR = 0xE6162634, ROWBG = 0x26BFE4FF, HOVER = 0x45CFEBFF,
+            OFF = 0x50FFFFFF, TEXT = 0xFFE8F1F7, MUTED = 0xFF7D93A5;
     private static final int TOP = 26, SIDE = 78, ROW = 22;
     private static int group, section;
 
@@ -49,11 +51,17 @@ public final class MenuScreen extends Screen {
     }
 
     private void layout() {
-        previewW = group == 0 && section < 3 && Config.on("ui.preview") && w >= 360 ? 110 : 0;
+        previewW = group == 0 && section < 4 && Config.on("ui.preview") && w >= 360 ? 110 : 0;
         previewAt = 0;
     }
 
     @Override public boolean isPauseScreen() { return false; }
+
+    @Override
+    public void onFilesDrop(List<Path> files) {
+        files.forEach(Capes::upload);
+        previewAt = 0;
+    }
 
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
@@ -78,19 +86,19 @@ public final class MenuScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
         int accent = Config.color("ui.accent") | 0xFF000000;
-        g.fill(x, y, x + w, y + h, BG);
-        g.fill(x, y, x + w, y + TOP, BAR);
-        g.fill(x, y + TOP - 1, x + w, y + TOP, alpha(accent, .5f));
+        Glass.panel(g, x, y, w, h, BG);
+        Glass.panel(g, x + 3, y + 3, w - 6, TOP - 5, 0x22FFFFFF);
+        Glass.panel(g, x + 3, y + TOP, SIDE - 1, h - TOP - 3, 0x18FFFFFF);
         g.drawString(font, "WaterClient", x + 8, y + 9, accent, false);
         for (int i = 0; i < Config.GROUPS.length; i++) {
             String name = Config.GROUPS[i];
             boolean on = i == group || inside(mx, my, tabX(i), y, tabW(), TOP);
             g.drawString(font, name, tabX(i) + (tabW() - font.width(name)) / 2, y + 9, on ? TEXT : MUTED, false);
-            if (i == group) g.fill(tabX(i), y + TOP - 2, tabX(i) + tabW(), y + TOP, accent);
+            if (i == group) Glass.round(g, tabX(i) + 6, y + TOP - 6, tabW() - 12, 6, accent);
         }
         for (int i = 0; i < Config.SECTIONS[group].length; i++) {
             int sy = y + TOP + 4 + i * 20;
-            if (i == section) g.fill(x + 4, sy, x + SIDE, sy + 18, alpha(accent, .2f));
+            if (i == section) Glass.panel(g, x + 5, sy, SIDE - 5, 18, alpha(accent, .3f));
             g.drawString(font, Config.SECTIONS[group][i], x + 10, sy + 5, i == section ? TEXT : MUTED, false);
         }
         g.drawString(font, "Reset", x + 10, y + h - 14, inside(mx, my, x + 4, y + h - 18, SIDE - 4, 16) ? TEXT : MUTED, false);
@@ -109,13 +117,14 @@ public final class MenuScreen extends Screen {
 
     private void row(GuiGraphics g, Config.Option o, int ry, int mx, int my, int accent) {
         int rx = rowX(), rw = rowW(), right = rx + rw - 6;
-        g.fill(rx, ry, rx + rw, ry + ROW - 2, inside(mx, my, rx, ry, rw, ROW - 2) ? HOVER : ROWBG);
+        Glass.round(g, rx, ry, rw, ROW - 2, inside(mx, my, rx, ry, rw, ROW - 2) ? HOVER : ROWBG);
+        g.fill(rx + 3, ry, rx + rw - 3, ry + 1, 0x30FFFFFF);
         int labelRoom = rw - 14;
         switch (o.type) {
             case TOGGLE -> {
                 boolean on = o.value > .5f;
-                g.fill(right - 18, ry + 5, right, ry + 15, on ? accent : OFF);
-                g.fill(on ? right - 8 : right - 16, ry + 7, on ? right - 2 : right - 10, ry + 13, TEXT);
+                Glass.round(g, right - 20, ry + 5, 20, 10, on ? accent : OFF);
+                Glass.round(g, on ? right - 10 : right - 18, ry + 6, 8, 8, TEXT);
                 labelRoom -= 24;
             }
             case SLIDER -> {

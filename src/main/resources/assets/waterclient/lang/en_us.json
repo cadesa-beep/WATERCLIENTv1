@@ -1,1 +1,5 @@
-{ "key.waterclient.menu": "Open WaterClient" }
+{
+  "key.waterclient.menu": "Open WaterClient",
+  "key.waterclient.afk": "Toggle AFK mode",
+  "key.waterclient.mend": "Mend aid: swap next item"
+}

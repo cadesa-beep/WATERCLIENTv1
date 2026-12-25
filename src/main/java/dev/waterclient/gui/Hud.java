@@ -2,6 +2,7 @@ package dev.waterclient.gui;
 
 import dev.waterclient.config.Config;
 import dev.waterclient.render.Painter;
+import dev.waterclient.world.Afk;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,16 +18,23 @@ public final class Hud {
 
     public static void draw(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
+        if (Afk.active()) {
+            g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0xFF000000);
+            String text = "AFK mode. Move or look around to return.";
+            g.drawString(mc.font, text, (g.guiWidth() - mc.font.width(text)) / 2, g.guiHeight() / 2, 0xFF5E7C90, false);
+            return;
+        }
         if (mc.options.hideGui || mc.player == null) return;
         if (Config.on("watermark") && !(mc.screen instanceof ChatScreen)) watermark(g, mc);
         if (Config.on("fps")) fps(g, mc);
         if (Config.on("name")) name(g, mc);
         if (Config.on("inv")) inventory(g, mc);
+        StatusHud.draw(g, mc);
         if (Config.on("crosshair") && mc.options.getCameraType().isFirstPerson()) crosshair(g);
     }
 
     /** Moves and scales the pose so the element can be drawn from 0,0. */
-    private static void begin(GuiGraphics g, String key, int width, int height) {
+    static void begin(GuiGraphics g, String key, int width, int height) {
         float scale = Config.num(key + ".scale");
         float x = 4 + Math.max(0, g.guiWidth() - 8 - width * scale) * Config.num(key + ".x") / 100f;
         float y = 4 + Math.max(0, g.guiHeight() - 8 - height * scale) * Config.num(key + ".y") / 100f;
