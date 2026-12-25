@@ -1,6 +1,7 @@
 package dev.waterclient.render;
 
 
+import dev.waterclient.config.Config;
 import org.joml.Vector3f;
 
 /** Everything visual is made of coloured quads, shared by the world renderer and the menu preview. */
@@ -39,6 +40,7 @@ public interface Painter {
 
     /** Horizontal annulus; tilt rotates around the X axis (radians). */
     default void ring(Vector3f centre, float radius, float thickness, int segments, float phase, float tilt, int argb, boolean glow) {
+        segments = Math.max(10, segments * (Config.pick("perf.quality") + 1) / 3);
         for (int i = 0; i < segments; i++) {
             float a = phase + i * 6.2831855f / segments, b = phase + (i + 1) * 6.2831855f / segments;
             quad(onRing(centre, radius - thickness / 2, a, tilt), onRing(centre, radius + thickness / 2, a, tilt),

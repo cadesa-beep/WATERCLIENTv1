@@ -19,7 +19,7 @@ public final class Webs {
     private static int ticks;
 
     public static void tick(Minecraft mc) {
-        if (++ticks % 5 != 0) return;
+        if (++ticks % 10 != 0) return;
         VISIBLE.clear();
         if (!Config.on("webs") || mc.level == null || mc.player == null) return;
         int r = Config.pick("webs.range");

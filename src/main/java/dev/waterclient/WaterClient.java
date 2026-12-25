@@ -4,7 +4,12 @@ import dev.waterclient.config.Config;
 import dev.waterclient.render.Effects;
 import dev.waterclient.render.WorldHook;
 import dev.waterclient.gui.MenuScreen;
+import dev.waterclient.gui.AppleSkin;
+import dev.waterclient.gui.BetterTab;
+import dev.waterclient.world.Optimizer;
 import dev.waterclient.gui.Hud;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import dev.waterclient.combat.FastPlace;
 import dev.waterclient.combat.ShieldDoubleClick;
 import dev.waterclient.combat.AxeSwap;
@@ -70,6 +75,13 @@ public final class WaterClient implements ClientModInitializer {
         ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> play("break"));
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("waterclient", "hud"), Hud::draw);
+        HudElementRegistry.attachElementAfter(VanillaHudElements.FOOD_BAR,
+                Identifier.fromNamespaceAndPath("waterclient", "food"), AppleSkin::draw);
+        HudElementRegistry.replaceElement(VanillaHudElements.PLAYER_LIST, original -> (g, delta) -> {
+            if (Config.on("tab")) BetterTab.draw(g);
+            else original.render(g, delta);
+        });
+        ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> AppleSkin.tooltip(stack, lines));
     }
 
     private static void tick(Minecraft mc) {
@@ -84,6 +96,7 @@ public final class WaterClient implements ClientModInitializer {
         AxeSwap.tick(p);
         FastPlace.tick(mc);
         Webs.tick(mc);
+        Optimizer.tick(mc);
 
         boolean ground = p.onGround();
         double vy = p.getDeltaMovement().y;

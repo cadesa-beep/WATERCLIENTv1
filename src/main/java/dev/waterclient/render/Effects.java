@@ -36,7 +36,7 @@ public final class Effects {
     }
 
     public static void spawn(double x, double y, double z, double vx, double vy, double vz, double gravity, int life, float size, int color) {
-        if (PARTICLES.size() > 1500) return;
+        if (PARTICLES.size() >= 100 * (Config.pick("perf.quality") + 1)) return;
         Particle p = new Particle();
         p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
         p.gravity = gravity; p.life = Math.max(1, life); p.size = size; p.color = color;
@@ -99,7 +99,7 @@ public final class Effects {
             float fade = 1 - (p.age + pt) / p.life;
             float s = p.size * sizeMul * (.5f + fade * .5f);
             billboard(out, c, right, up, s, alpha(p.color, Math.min(1, fade * 2)));
-            billboard(out, c, right, up, s * 2.4f, alpha(p.color, fade * .2f * Config.num("glow.strength")));
+            if (Config.pick("perf.quality") == 2) billboard(out, c, right, up, s * 2.4f, alpha(p.color, fade * .2f * Config.num("glow.strength")));
         }
         for (Wave w : WAVES) {
             float k = (w.age + pt) / 15f;
@@ -150,7 +150,7 @@ public final class Effects {
     public static void sky(Painter p, float radius, float time) {
         int[] col = skyColors();
         float op = Config.num("sky.opacity"), haze = Config.num("sky.haze");
-        int slices = 32, stacks = 16;
+        int slices = 16, stacks = 10;
         for (int j = 0; j < stacks; j++) {
             float e0 = -1.5708f + 3.14159f * j / stacks, e1 = -1.5708f + 3.14159f * (j + 1) / stacks;
             // colour per band, weighted so the horizon stays rich

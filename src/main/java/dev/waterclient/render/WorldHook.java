@@ -4,8 +4,9 @@ import dev.waterclient.config.Config;
 import dev.waterclient.world.Webs;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import dev.waterclient.world.ItemRules;
+import dev.waterclient.world.Optimizer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -23,25 +24,14 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import static dev.waterclient.render.Painter.alpha;
 import static dev.waterclient.render.Painter.v;
 
 public final class WorldHook {
-    private record Quad(Vector3f a, Vector3f b, Vector3f c, Vector3f d, int color) {}
-
-    /** Collects quads so each render layer is written in one uninterrupted batch. */
-    private static final class Batch implements Painter {
-        final List<Quad> solid = new ArrayList<>(), glowing = new ArrayList<>();
-
-        @Override
-        public void quad(Vector3f a, Vector3f b, Vector3f c, Vector3f d, int argb, boolean glow) {
-            if ((argb >>> 24) == 0) return;
-            (glow ? glowing : solid).add(new Quad(a, b, c, d, argb));
-        }
-    }
+    private static final Mesh FRAME = new Mesh(), SKY = new Mesh();
+    private static final Mesh[] BODY = {new Mesh(), new Mesh()};
+    private static final long[] BODY_AT = new long[2];
+    private static long skyAt;
 
     public static void render(WorldRenderContext context) {
         Minecraft mc = Minecraft.getInstance();
@@ -53,28 +43,38 @@ public final class WorldHook {
         Vec3 cam = camera.position();
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         float time = (System.currentTimeMillis() % 3_600_000L) / 1000f;
-        Batch batch = new Batch();
+        Mesh batch = FRAME;
+        batch.clear();
+        long now = System.currentTimeMillis();
 
         if (Config.on("sky")) {
             float radius = Math.max(64f, mc.options.renderDistance().get() * 16f * 1.6f);
-            Effects.sky(batch, radius, time);
-            flush(batch, matrices, buffers);
+            // the sky barely moves, so rebuild it only 15 times a second
+            if (now - skyAt >= 66) {
+                skyAt = now;
+                SKY.clear();
+                Effects.sky(SKY, radius, time);
+            }
+            flush(SKY, matrices, buffers);
         }
 
         for (Player player : mc.level.players()) {
+            if (Optimizer.cosmeticsPaused(mc)) break;
             boolean self = player == mc.player;
             if (!self && !Config.on("others")) continue;
             if (self && mc.options.getCameraType().isFirstPerson()) continue;
             if (player.isInvisible() || player.isSpectator() || player.isSleeping() || player.isSwimming() || player.isFallFlying()) continue;
             Vec3 pos = player.getPosition(pt).subtract(cam);
+            if (pos.lengthSqr() > 48 * 48) continue;
             float yaw = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot) * Mth.DEG_TO_RAD;
-            float moving = (float) Math.min(1, player.getDeltaMovement().horizontalDistance() * 4);
-            Vector3f origin = v((float) pos.x, (float) pos.y, (float) pos.z);
-            // local (x, y, z) -> world: rotate by body yaw, then translate
-            Painter local = (a, b, c, d, color, glow) -> batch.quad(
-                    new Vector3f(a).rotateY(-yaw).add(origin), new Vector3f(b).rotateY(-yaw).add(origin),
-                    new Vector3f(c).rotateY(-yaw).add(origin), new Vector3f(d).rotateY(-yaw).add(origin), color, glow);
-            Cosmetics.draw(local, time, player.isCrouching() ? 1 : 0, moving);
+            int pose = player.isCrouching() ? 1 : 0;
+            if (now - BODY_AT[pose] >= 1000 / Config.pick("perf.rate")) {
+                BODY_AT[pose] = now;
+                BODY[pose].clear();
+                float moving = (float) Math.min(1, mc.player.getDeltaMovement().horizontalDistance() * 4);
+                Cosmetics.draw(BODY[pose], time, pose, moving);
+            }
+            batch.add(BODY[pose], yaw, (float) pos.x, (float) pos.y, (float) pos.z);
         }
 
         if (Config.on("hitbox") || Config.on("hitbox.combat")) hitboxes(batch, mc, cam, pt);
@@ -104,6 +104,19 @@ public final class WorldHook {
             }
         }
 
+        if (Config.on("items")) {
+            for (Entity e : mc.level.entitiesForRendering()) {
+                if (!(e instanceof ItemEntity item) || e.distanceToSqr(mc.player) > 48 * 48) continue;
+                ItemRules.Rule rule = ItemRules.of(item.getItem());
+                if (!rule.beam() || rule.hide()) continue;
+                Vec3 p = item.getPosition(pt).subtract(cam);
+                float x = (float) p.x, y = (float) p.y, z = (float) p.z;
+                batch.quad(v(x - .04f, y, z), v(x + .04f, y, z), v(x + .04f, y + 2.5f, z), v(x - .04f, y + 2.5f, z), rule.color(), true);
+                batch.quad(v(x, y, z - .04f), v(x, y, z + .04f), v(x, y + 2.5f, z + .04f), v(x, y + 2.5f, z - .04f), rule.color(), true);
+                batch.ring(v(x, y + .05f, z), .35f * rule.scale(), .04f, 24, 0, 0, rule.color(), true);
+            }
+        }
+
         if (Config.on("target") && mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity target) {
             Vec3 p = target.getPosition(pt).subtract(cam);
             float y = (float) p.y + target.getBbHeight() * (.5f + .45f * (float) Math.sin(time * 3));
@@ -122,7 +135,7 @@ public final class WorldHook {
         flush(batch, matrices, buffers);
     }
 
-    private static void hitboxes(Batch batch, Minecraft mc, Vec3 cam, float pt) {
+    private static void hitboxes(Mesh batch, Minecraft mc, Vec3 cam, float pt) {
         double range = Config.num("hitbox.range");
         for (Entity e : mc.level.entitiesForRendering()) {
             if (e == mc.player && mc.options.getCameraType().isFirstPerson()) continue;
@@ -157,28 +170,9 @@ public final class WorldHook {
         }
     }
 
-    private static void flush(Batch batch, PoseStack matrices, MultiBufferSource buffers) {
+    private static void flush(Mesh mesh, PoseStack matrices, MultiBufferSource buffers) {
         PoseStack.Pose pose = matrices.last();
-        if (!batch.solid.isEmpty()) {
-            VertexConsumer out = buffers.getBuffer(RenderTypes.debugQuads());
-            for (Quad q : batch.solid) emit(out, pose, q.a, q.b, q.c, q.d, q.color);
-        }
-        if (!batch.glowing.isEmpty()) {
-            VertexConsumer out = buffers.getBuffer(RenderTypes.lightning());
-            for (Quad q : batch.glowing) {
-                // both windings, as this layer culls back faces
-                emit(out, pose, q.a, q.b, q.c, q.d, q.color);
-                emit(out, pose, q.d, q.c, q.b, q.a, q.color);
-            }
-        }
-        batch.solid.clear();
-        batch.glowing.clear();
-    }
-
-    private static void emit(VertexConsumer out, PoseStack.Pose pose, Vector3f a, Vector3f b, Vector3f c, Vector3f d, int color) {
-        out.addVertex(pose, a.x, a.y, a.z).setColor(color);
-        out.addVertex(pose, b.x, b.y, b.z).setColor(color);
-        out.addVertex(pose, c.x, c.y, c.z).setColor(color);
-        out.addVertex(pose, d.x, d.y, d.z).setColor(color);
+        if (mesh.has(false)) mesh.emit(buffers.getBuffer(RenderTypes.debugQuads()), pose, false);
+        if (mesh.has(true)) mesh.emit(buffers.getBuffer(RenderTypes.lightning()), pose, true);
     }
 }

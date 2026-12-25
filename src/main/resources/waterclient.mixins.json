@@ -4,7 +4,13 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "MinecraftAccessor",
-    "StringDecomposerMixin"
+    "StringDecomposerMixin",
+    "EntityCullMixin",
+    "ParticleMixin",
+    "ItemStateMixin",
+    "ItemRendererMixin",
+    "ChatMixin",
+    "TabAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

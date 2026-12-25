@@ -1,6 +1,8 @@
 package dev.waterclient.config;
 
 
+import dev.waterclient.world.ItemRules;
+import dev.waterclient.world.Optimizer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -17,7 +19,7 @@ import java.util.Map;
 
 /** All settings live here; the menu is generated from this registry. */
 public final class Config {
-    public enum Type { TOGGLE, SLIDER, CHOICE, COLOR, TEXT }
+    public enum Type { TOGGLE, SLIDER, CHOICE, COLOR, TEXT, ACTION }
 
     public static final class Option {
         public final String category, key, label;
@@ -30,6 +32,7 @@ public final class Config {
         public int color;
         private final int defColor;
         public String text = "", defText = "";
+        public Runnable action;
 
         public boolean whole() { return max > 20 || label.contains("(ticks)"); }
 
@@ -42,7 +45,9 @@ public final class Config {
         public void reset() { value = def; color = defColor; text = defText; }
     }
 
-    public static final String[] CATEGORIES = {"Wings", "Halo", "Cosmetics", "Hitboxes", "Blocks", "Sky", "Particles", "Sounds", "Combat", "HUD", "Client"};
+    public static final String[] GROUPS = {"Cosmetics", "World", "Combat", "HUD", "Client"};
+    public static final String[][] SECTIONS = {{"Wings", "Halo", "Extras", "Particles"}, {"Sky", "Blocks", "Hitboxes", "Items"},
+            {"Combat"}, {"HUD", "AppleSkin", "Chat", "Tab"}, {"Optimization", "Sounds", "Client"}};
     private static final Map<String, Option> OPTIONS = new LinkedHashMap<>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static String cat;
@@ -58,7 +63,7 @@ public final class Config {
         slider("wings.flap", "Flap range", 1f, 0f, 2f);
         slider("wings.spread", "Resting spread", 25f, 0f, 70f);
         slider("wings.height", "Height offset", 0f, -.5f, .5f);
-        toggle("wings.glow", "Glow edges", true);
+        toggle("wings.glow", "Glow edges", false);
         toggle("wings.rainbow", "Rainbow", false);
 
         cat = "Halo";
@@ -74,7 +79,7 @@ public final class Config {
         toggle("halo.glow", "Glow", true);
         toggle("halo.rainbow", "Rainbow", false);
 
-        cat = "Cosmetics";
+        cat = "Extras";
         toggle("hat", "Cone hat", false);
         color("hat.color", "Hat colour", 0xA02BB8E8);
         slider("hat.radius", "Hat radius", .6f, .3f, 1f);
@@ -101,7 +106,7 @@ public final class Config {
         slider("hitbox.width", "Outline thickness", .015f, .004f, .06f);
         slider("hitbox.fill", "Fill opacity", .12f, 0f, .8f);
         toggle("hitbox.look", "Look direction line", false);
-        slider("hitbox.range", "Range", 48f, 8f, 128f);
+        slider("hitbox.range", "Range", 32f, 8f, 128f);
 
         cat = "Blocks";
         toggle("webs", "Highlight visible cobwebs", false);
@@ -124,7 +129,7 @@ public final class Config {
         color("sky.mid", "Custom horizon", 0xFFFF8A65);
         color("sky.low", "Custom lower", 0xFF2A1638);
         slider("sky.opacity", "Sky opacity", 1f, .2f, 1f);
-        slider("sky.stars", "Stars", 500f, 0f, 1500f);
+        slider("sky.stars", "Stars", 200f, 0f, 600f);
         toggle("sky.sun", "Sun / moon disc", true);
         toggle("sky.aurora", "Aurora ribbons", true);
         toggle("sky.shooting", "Shooting stars", true);
@@ -133,15 +138,15 @@ public final class Config {
         slider("sky.speed", "Animation speed", 1f, 0f, 3f);
 
         cat = "Particles";
-        toggle("trail", "Ribbon trail", true);
+        toggle("trail", "Ribbon trail", false);
         color("trail.color", "Trail colour", 0xB035C8FF);
         slider("trail.length", "Trail length", 20f, 5f, 60f);
         slider("trail.height", "Trail width", .7f, .1f, 1.6f);
-        toggle("steps", "Movement sparkles", true);
+        toggle("steps", "Movement sparkles", false);
         color("steps.color", "Sparkle colour", 0xFFA8F0FF);
         toggle("burst", "Hit bursts", true);
         color("burst.color", "Burst colour", 0xFF4FCBFF);
-        slider("burst.count", "Burst amount", 20f, 5f, 80f);
+        slider("burst.count", "Burst amount", 12f, 5f, 80f);
         toggle("shockwave", "Landing shockwave", true);
         toggle("ambient", "Ambient particles", false);
         choice("ambient.style", "Ambient style", 4, "Fireflies", "Snow", "Petals", "Embers", "Bubbles");
@@ -199,11 +204,72 @@ public final class Config {
         toggle("crosshair", "Custom crosshair ring", false);
         color("crosshair.color", "Crosshair colour", 0xD0BFF4FF);
 
+        cat = "AppleSkin";
+        toggle("food", "Food overlay", true);
+        toggle("food.saturation", "Show saturation", true);
+        color("food.saturation.c", "Saturation colour", 0xFFFFD83D);
+        toggle("food.preview", "Preview held food", true);
+        color("food.preview.c", "Preview colour", 0xFF5FF0FF);
+        toggle("food.flash", "Pulse preview", true);
+        toggle("food.tooltip", "Food values in tooltips", true);
+        color("food.tooltip.c", "Tooltip colour", 0xFF7FE9FF);
+        toggle("food.text", "Hunger and saturation numbers", false);
+        color("food.text.c", "Number colour", 0xFFFFFFFF);
+
+        cat = "Items";
+        toggle("items", "Custom dropped items", false);
+        slider("items.scale", "All items: size", 1f, .25f, 4f);
+        toggle("items.beam", "All items: beam", false);
+        color("items.color", "All items: beam colour", 0xC035D0FF);
+        text("item.id", "Item ID to customise", "");
+        action("item.load", "Use the item in my hand", () -> ItemRules.loadHeld());
+        slider("item.scale", "This item: size", 1.5f, .25f, 4f);
+        toggle("item.beam", "This item: beam", true);
+        color("item.color", "This item: beam colour", 0xE0FFD83D);
+        toggle("item.hide", "This item: hide it", false);
+        action("item.save", "Save rule for this item", () -> ItemRules.save());
+        action("item.delete", "Delete rule for this item", () -> ItemRules.delete());
+
+        cat = "Chat";
+        toggle("chat", "Better chat", true);
+        toggle("chat.time", "Timestamps", true);
+        color("chat.time.c", "Timestamp colour", 0xFF6FA8BF);
+        toggle("chat.mention", "Highlight my name", true);
+        color("chat.mention.c", "Mention colour", 0xFFFFD83D);
+        toggle("chat.ping", "Sound on mention", true);
+        toggle("chat.repeat", "Hide repeated messages", true);
+        text("chat.filter", "Hide messages containing (a,b)", "");
+
+        cat = "Tab";
+        toggle("tab", "Better tab list", true);
+        toggle("tab.heads", "Player heads", true);
+        toggle("tab.ping", "Ping as numbers", true);
+        toggle("tab.header", "Server header and footer", true);
+        slider("tab.rows", "Players per column", 20f, 5f, 40f);
+        slider("tab.scale", "Tab scale", 1f, .5f, 1.5f);
+        color("tab.bg", "Background colour", 0xD0061420);
+        color("tab.name", "Name colour", 0xFFE8F1F7);
+        color("tab.self", "My name colour", 0xFF5FF0FF);
+
+        cat = "Optimization";
+        action("opt.video", "Apply fast video settings", () -> Optimizer.fastVideo());
+        toggle("opt.particles", "Reduce game particles", false);
+        slider("opt.particles.keep", "Particles kept %", 30f, 0f, 100f);
+        toggle("opt.cull", "Hide far entities", false);
+        slider("opt.cull.mobs", "Mob distance", 48f, 16f, 128f);
+        slider("opt.cull.items", "Dropped item distance", 24f, 8f, 128f);
+        slider("opt.cull.decor", "Stand and frame distance", 32f, 8f, 128f);
+        toggle("opt.weather", "Hide rain and snow", false);
+        toggle("opt.auto", "Pause cosmetics on low FPS", true);
+        slider("opt.auto.fps", "Pause below FPS", 45f, 20f, 240f);
+
         cat = "Client";
+        choice("perf.quality", "Detail", 1, "Low", "Medium", "High");
+        slider("perf.rate", "Cosmetic animation rate", 30f, 10f, 60f);
         color("ui.accent", "Menu accent", 0xFF35D0FF);
         slider("ui.anim", "Animation speed", 1f, .25f, 3f);
         slider("ui.dim", "Background dim", .45f, 0f, .85f);
-        toggle("ui.preview", "Live preview", true);
+        toggle("ui.preview", "Live preview", false);
         slider("glow.strength", "Glow strength", 1f, 0f, 2f);
     }
 
@@ -219,6 +285,12 @@ public final class Config {
         o.defText = d;
         add(o);
     }
+    private static void action(String k, String l, Runnable run) {
+        Option o = new Option(cat, k, l, Type.ACTION, 0, 0, 0, 0, null);
+        o.action = run;
+        add(o);
+    }
+    public static Option option(String key) { return OPTIONS.get(key); }
     private static void hud(String k, float x, float y, float scale) {
         String n = Character.toUpperCase(k.charAt(0)) + k.substring(1);
         slider(k + ".x", n + " X position %", x, 0f, 100f);
@@ -238,7 +310,7 @@ public final class Config {
         return list;
     }
 
-    private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("waterclient.json"); }
+    private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("waterclient-v3.json"); }
 
     public static void load() {
         try {
