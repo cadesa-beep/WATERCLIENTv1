@@ -43,24 +43,12 @@ public final class Optimizer {
         Config.save();
     }
 
-    /** Stops the camera tilting and the view stretching in fights. */
-    public static void pvpVideo() {
-        Minecraft mc = Minecraft.getInstance();
-        mc.options.damageTiltStrength().set(0.0);
-        mc.options.fovEffectScale().set(0.0);
-        mc.options.screenEffectScale().set(0.0);
-        mc.options.bobView().set(false);
-        mc.options.enableVsync().set(false);
-        mc.options.save();
-    }
-
     private static int savedLimit = -1;
 
     /** One place decides the frame cap, so AFK and tabbed-out limits never overwrite each other's backup. */
     public static void frameCap(Minecraft mc) {
         int cap = -1;
-        if (Afk.active()) cap = Config.pick("afk.fps");
-        else if (Config.on("opt.unfocused") && !mc.isWindowActive()) cap = Config.pick("opt.unfocused.fps");
+        if (Config.on("opt.unfocused") && !mc.isWindowActive()) cap = Config.pick("opt.unfocused.fps");
         if (cap >= 0) {
             cap = Math.round(cap / 10f) * 10;
             if (savedLimit < 0) savedLimit = mc.options.framerateLimit().get();

@@ -17,41 +17,46 @@ import org.lwjgl.glfw.GLFW;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static dev.waterclient.render.Painter.alpha;
 import static dev.waterclient.render.Painter.mix;
 import static dev.waterclient.render.Painter.v;
 
-/** Flat, low-cost menu: groups across the top, sections down the side. */
+/** Water-themed dashboard. Only flat fills, so it stays cheap while animating. */
 public final class MenuScreen extends Screen {
-    private static final int BG = 0xB80C1822, BAR = 0xE6162634, ROWBG = 0x26BFE4FF, HOVER = 0x45CFEBFF,
-            OFF = 0x50FFFFFF, TEXT = 0xFFE8F1F7, MUTED = 0xFF7D93A5;
-    private static final int TOP = 26, SIDE = 78, ROW = 22;
+    private static final int BG = 0xF2041019, BAR = 0xFF072031, ROWBG = 0xFF0A2234, HOVER = 0xFF10344E,
+            OFF = 0xFF17425C, TEXT = 0xFFE4F9FF, MUTED = 0xFF6C9DB6;
+    private static final int TOP = 30, SIDE = 86, ROW = 23;
     private static int group, section;
 
-    private float scroll, yaw = 2.6f;
+    private final Map<String, Float> anim = new HashMap<>();
+    private float open, scroll, scrollTarget, tabAt = -1, sectionAt = -1, dt, yaw = 2.6f;
+    private long last = System.currentTimeMillis(), previewAt;
     private Config.Option picking, sliding, typing;
     private int pickDrag; // 1 = square, 2 = hue, 3 = alpha
     private final float[] hsv = new float[3];
     private boolean rotating;
     private int x, y, w, h, previewW;
     private final List<Face> faces = new ArrayList<>();
-    private long previewAt;
 
     public MenuScreen() { super(Component.literal("WaterClient")); }
 
     @Override
     protected void init() {
-        w = Math.min(width - 12, 420);
-        h = Math.min(height - 12, 250);
+        w = Math.min(width - 12, 440);
+        h = Math.min(height - 12, 260);
         x = (width - w) / 2;
         y = (height - h) / 2;
         layout();
     }
 
     private void layout() {
-        previewW = group == 0 && section < 4 && Config.on("ui.preview") && w >= 360 ? 110 : 0;
+        boolean cosmetic = group == 0 && section < 4;
+        boolean wanted = sectionName().equals("Capes") || Config.on("ui.preview");
+        previewW = cosmetic && wanted && w >= 360 ? 112 : 0;
         previewAt = 0;
     }
 
@@ -60,7 +65,7 @@ public final class MenuScreen extends Screen {
     @Override
     public void onFilesDrop(List<Path> files) {
         files.forEach(Capes::upload);
-        previewAt = 0;
+        layout();
     }
 
     @Override
@@ -76,90 +81,143 @@ public final class MenuScreen extends Screen {
 
     private String sectionName() { return Config.SECTIONS[group][section]; }
     private List<Config.Option> options() { return Config.in(sectionName()); }
-    private int tabX(int i) { return x + 84 + i * ((w - 90) / Config.GROUPS.length); }
-    private int tabW() { return (w - 90) / Config.GROUPS.length - 2; }
+    private int tabStep() { return (w - SIDE - 8) / Config.GROUPS.length; }
+    private int tabX(int i) { return x + SIDE + 4 + i * tabStep(); }
+    private int tabW() { return tabStep() - 3; }
     private int rowX() { return x + SIDE + 6; }
     private int rowW() { return w - SIDE - previewW - 12; }
-    private int rowY(int i) { return y + TOP + 4 + i * ROW - (int) scroll; }
+    private int rowY(int i) { return y + TOP + 6 + i * ROW - Math.round(scroll); }
     private int track() { return Math.min(70, rowW() / 4); }
+
+    /** Frame-rate independent easing towards a target. */
+    private float ease(float from, float to) { return from + (to - from) * (1 - (float) Math.exp(-dt * 16)); }
+
+    private float eased(String key, float target) {
+        float value = ease(anim.getOrDefault(key, target), target);
+        anim.put(key, value);
+        return value;
+    }
+
+    private static void round(GuiGraphics g, int x, int y, int w, int h, int c) {
+        g.fill(x + 2, y, x + w - 2, y + 1, c);
+        g.fill(x + 1, y + 1, x + w - 1, y + 2, c);
+        g.fill(x, y + 2, x + w, y + h - 2, c);
+        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, c);
+        g.fill(x + 2, y + h - 1, x + w - 2, y + h, c);
+    }
+
+    /** One strip of 4 px columns: the only animated decoration. */
+    private void water(GuiGraphics g, int accent) {
+        float time = (last % 3_600_000L) / 1000f;
+        for (int i = 0; i < w - 4; i += 4) {
+            int tall = 5 + (int) (3 * Math.sin(i * .05 + time * 2));
+            int bx = x + 2 + i, right = Math.min(bx + 4, x + w - 2);
+            g.fill(bx, y + h - 2 - tall, right, y + h - 2, alpha(accent, .16f));
+            g.fill(bx, y + h - 2 - tall, right, y + h - 1 - tall, alpha(accent, .5f));
+        }
+    }
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
+        long now = System.currentTimeMillis();
+        dt = Math.min(.05f, (now - last) / 1000f) * Config.num("ui.anim");
+        last = now;
+        open = ease(open, 1);
         int accent = Config.color("ui.accent") | 0xFF000000;
-        Glass.panel(g, x, y, w, h, BG);
-        Glass.panel(g, x + 3, y + 3, w - 6, TOP - 5, 0x22FFFFFF);
-        Glass.panel(g, x + 3, y + TOP, SIDE - 1, h - TOP - 3, 0x18FFFFFF);
-        g.drawString(font, "WaterClient", x + 8, y + 9, accent, false);
+
+        g.pose().pushMatrix();
+        g.pose().translate(0, (1 - open) * 18);
+        round(g, x - 1, y - 1, w + 2, h + 2, alpha(accent, .45f));
+        round(g, x, y, w, h, BG);
+        round(g, x, y, w, TOP, BAR);
+        round(g, x, y + TOP, SIDE, h - TOP, BAR);
+        if (Config.on("ui.waves")) water(g, accent);
+        Water.drop(g, x + 8, y + 10, accent);
+        g.drawString(font, "WaterClient", x + 19, y + 11, TEXT, false);
+
+        tabAt = tabAt < 0 ? tabX(group) - x : ease(tabAt, tabX(group) - x);
+        round(g, x + Math.round(tabAt), y + 6, tabW(), 18, alpha(accent, .28f));
         for (int i = 0; i < Config.GROUPS.length; i++) {
             String name = Config.GROUPS[i];
-            boolean on = i == group || inside(mx, my, tabX(i), y, tabW(), TOP);
-            g.drawString(font, name, tabX(i) + (tabW() - font.width(name)) / 2, y + 9, on ? TEXT : MUTED, false);
-            if (i == group) Glass.round(g, tabX(i) + 6, y + TOP - 6, tabW() - 12, 6, accent);
+            boolean lit = i == group || inside(mx, my, tabX(i), y + 6, tabW(), 18);
+            g.drawString(font, name, tabX(i) + (tabW() - font.width(name)) / 2, y + 11, lit ? TEXT : MUTED, false);
         }
-        for (int i = 0; i < Config.SECTIONS[group].length; i++) {
-            int sy = y + TOP + 4 + i * 20;
-            if (i == section) Glass.panel(g, x + 5, sy, SIDE - 5, 18, alpha(accent, .3f));
-            g.drawString(font, Config.SECTIONS[group][i], x + 10, sy + 5, i == section ? TEXT : MUTED, false);
-        }
-        g.drawString(font, "Reset", x + 10, y + h - 14, inside(mx, my, x + 4, y + h - 18, SIDE - 4, 16) ? TEXT : MUTED, false);
 
+        sectionAt = sectionAt < 0 ? section : ease(sectionAt, section);
+        int sy = y + TOP + 6 + Math.round(sectionAt * 20);
+        round(g, x + 5, sy, SIDE - 10, 18, alpha(accent, .25f));
+        g.fill(x + 5, sy + 4, x + 7, sy + 14, accent);
+        for (int i = 0; i < Config.SECTIONS[group].length; i++) {
+            g.drawString(font, Config.SECTIONS[group][i], x + 13, y + TOP + 11 + i * 20, i == section ? TEXT : MUTED, false);
+        }
+
+        // live performance readout
+        int fps = minecraft.getFps();
+        g.drawString(font, fps + " FPS", x + 9, y + h - 42, fps >= 60 ? 0xFF6CFFC0 : 0xFFFFC86C, false);
+        g.drawString(font, String.format("%.1f ms", 1000f / Math.max(1, fps)), x + 9, y + h - 31, MUTED, false);
+        g.drawString(font, "Reset tab", x + 9, y + h - 17, inside(mx, my, x + 5, y + h - 21, SIDE - 10, 16) ? TEXT : MUTED, false);
+
+        scroll = ease(scroll, scrollTarget);
         List<Config.Option> list = options();
-        g.enableScissor(rowX(), y + TOP + 1, rowX() + rowW(), y + h - 4);
+        g.enableScissor(rowX(), y + TOP + 2, rowX() + rowW(), y + h - 11);
         for (int i = 0; i < list.size(); i++) {
             if (rowY(i) + ROW < y + TOP || rowY(i) > y + h) continue;
             row(g, list.get(i), rowY(i), mx, my, accent);
         }
         g.disableScissor();
 
+        if (sectionName().equals("Capes") && list.size() * ROW < h - TOP - 30) {
+            g.drawString(font, "Drag a picture onto this window", rowX() + 4, rowY(list.size()) + 4, MUTED, false);
+        }
         if (previewW > 0) preview(g);
         if (picking != null) picker(g);
+        g.pose().popMatrix();
     }
 
     private void row(GuiGraphics g, Config.Option o, int ry, int mx, int my, int accent) {
         int rx = rowX(), rw = rowW(), right = rx + rw - 6;
-        Glass.round(g, rx, ry, rw, ROW - 2, inside(mx, my, rx, ry, rw, ROW - 2) ? HOVER : ROWBG);
-        g.fill(rx + 3, ry, rx + rw - 3, ry + 1, 0x30FFFFFF);
+        float hover = eased(o.key + ".h", picking == null && inside(mx, my, rx, ry, rw, ROW - 2) ? 1 : 0);
+        round(g, rx, ry, rw, ROW - 2, mix(ROWBG, HOVER, hover));
         int labelRoom = rw - 14;
         switch (o.type) {
             case TOGGLE -> {
-                boolean on = o.value > .5f;
-                Glass.round(g, right - 20, ry + 5, 20, 10, on ? accent : OFF);
-                Glass.round(g, on ? right - 10 : right - 18, ry + 6, 8, 8, TEXT);
-                labelRoom -= 24;
+                float t = eased(o.key, o.value);
+                round(g, right - 22, ry + 5, 22, 11, mix(OFF, accent, t));
+                round(g, right - 20 + Math.round(t * 11), ry + 6, 9, 9, TEXT);
+                labelRoom -= 28;
             }
             case SLIDER -> {
                 int len = track(), sx = right - len;
-                int fill = Math.round((o.value - o.min) / (o.max - o.min) * len);
-                g.fill(sx, ry + 9, sx + len, ry + 11, OFF);
-                g.fill(sx, ry + 9, sx + fill, ry + 11, accent);
-                g.fill(sx + fill - 2, ry + 6, sx + fill + 2, ry + 14, TEXT);
-                String s = o.whole() ? String.valueOf(Math.round(o.value)) : String.format("%.2f", o.value);
-                g.drawString(font, s, sx - 6 - font.width(s), ry + 6, MUTED, false);
+                int fill = Math.round(eased(o.key, (o.value - o.min) / (o.max - o.min)) * len);
+                g.fill(sx, ry + 9, sx + len, ry + 12, OFF);
+                g.fill(sx, ry + 9, sx + fill, ry + 12, accent);
+                round(g, sx + fill - 3, ry + 6, 7, 9, TEXT);
+                String text = o.whole() ? String.valueOf(Math.round(o.value)) : String.format("%.2f", o.value);
+                g.drawString(font, text, sx - 7 - font.width(text), ry + 7, MUTED, false);
                 labelRoom -= len + 40;
             }
             case CHOICE -> {
-                String s = "< " + o.choices[Math.round(o.value)] + " >";
-                g.drawString(font, s, right - font.width(s), ry + 6, accent, false);
-                labelRoom -= font.width(s) + 8;
-            }
-            case ACTION -> {
-                g.fill(right - 30, ry + 4, right, ry + 16, alpha(accent, .35f));
-                g.drawString(font, "Run", right - 24, ry + 6, TEXT, false);
-                labelRoom -= 38;
+                String text = "< " + o.choices[Math.round(o.value)] + " >";
+                g.drawString(font, text, right - font.width(text), ry + 7, accent, false);
+                labelRoom -= font.width(text) + 8;
             }
             case COLOR -> {
-                g.fill(right - 21, ry + 4, right + 1, ry + 16, MUTED);
-                g.fill(right - 20, ry + 5, right, ry + 15, o.color | 0xFF000000);
+                round(g, right - 22, ry + 4, 22, 13, TEXT);
+                g.fill(right - 20, ry + 6, right - 2, ry + 15, o.color | 0xFF000000);
                 labelRoom -= 28;
             }
+            case ACTION -> {
+                round(g, right - 30, ry + 4, 30, 13, mix(OFF, accent, hover));
+                g.drawString(font, "Run", right - 24, ry + 7, TEXT, false);
+                labelRoom -= 38;
+            }
             case TEXT -> {
-                String s = o.text + (typing == o ? "_" : "");
-                s = font.plainSubstrByWidth(s, rw / 2);
-                g.drawString(font, s, right - font.width(s), ry + 6, typing == o ? accent : MUTED, false);
+                String text = font.plainSubstrByWidth(o.text + (typing == o ? "_" : ""), rw / 2);
+                g.drawString(font, text, right - font.width(text), ry + 7, typing == o ? accent : MUTED, false);
                 labelRoom -= rw / 2 + 8;
             }
         }
-        g.drawString(font, font.plainSubstrByWidth(o.label, Math.max(20, labelRoom)), rx + 6, ry + 6, TEXT, false);
+        g.drawString(font, font.plainSubstrByWidth(o.label, Math.max(20, labelRoom)), rx + 7, ry + 7, TEXT, false);
     }
 
     // ---------------- optional preview, rebuilt 20 times a second ----------------
@@ -167,8 +225,8 @@ public final class MenuScreen extends Screen {
     private record Face(float[] xs, float[] ys, float depth, int color) {}
 
     private void preview(GuiGraphics g) {
-        int px = x + w - previewW, py = y + TOP + 4, pw = previewW - 6, ph = h - TOP - 8;
-        g.fill(px, py, px + pw, py + ph, ROWBG);
+        int px = x + w - previewW, py = y + TOP + 6, pw = previewW - 8, ph = h - TOP - 12;
+        round(g, px, py, pw, ph, ROWBG);
         long now = System.currentTimeMillis();
         if (now - previewAt >= 50) {
             previewAt = now;
@@ -276,9 +334,10 @@ public final class MenuScreen extends Screen {
     }
 
     private void select(int newGroup, int newSection) {
+        if (newGroup != group) sectionAt = -1;
         group = newGroup;
         section = newSection;
-        scroll = 0;
+        scroll = scrollTarget = 0;
         layout();
         WaterClient.play("click");
     }
@@ -297,18 +356,18 @@ public final class MenuScreen extends Screen {
             return true;
         }
         for (int i = 0; i < Config.GROUPS.length; i++) {
-            if (inside(mx, my, tabX(i), y, tabW(), TOP)) {
+            if (inside(mx, my, tabX(i), y + 6, tabW(), 18)) {
                 select(i, 0);
                 return true;
             }
         }
         for (int i = 0; i < Config.SECTIONS[group].length; i++) {
-            if (inside(mx, my, x + 4, y + TOP + 4 + i * 20, SIDE - 4, 18)) {
+            if (inside(mx, my, x + 5, y + TOP + 6 + i * 20, SIDE - 10, 18)) {
                 select(group, i);
                 return true;
             }
         }
-        if (inside(mx, my, x + 4, y + h - 18, SIDE - 4, 16)) {
+        if (inside(mx, my, x + 5, y + h - 21, SIDE - 10, 16)) {
             options().forEach(Config.Option::reset);
             WaterClient.play("toggle");
             return true;
@@ -317,7 +376,7 @@ public final class MenuScreen extends Screen {
             rotating = true;
             return true;
         }
-        if (my < y + TOP || my >= y + h - 4) return false;
+        if (my < y + TOP || my >= y + h - 11) return false;
         List<Config.Option> list = options();
         for (int i = 0; i < list.size(); i++) {
             if (!inside(mx, my, rowX(), rowY(i), rowW(), ROW - 2)) continue;
@@ -395,8 +454,8 @@ public final class MenuScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         if (picking != null) return true;
-        int max = Math.max(0, options().size() * ROW - (h - TOP - 8));
-        scroll = Math.max(0, Math.min(max, scroll - (float) sy * ROW));
+        int max = Math.max(0, options().size() * ROW - (h - TOP - 18));
+        scrollTarget = Math.max(0, Math.min(max, scrollTarget - (float) sy * ROW));
         return true;
     }
 }

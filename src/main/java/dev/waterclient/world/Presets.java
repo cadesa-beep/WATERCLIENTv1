@@ -18,13 +18,6 @@ public final class Presets {
 
     public static void maxFps() { Optimizer.maxFps(); }
 
-    public static void pvp() {
-        set(1, "hitbox.combat", "pvp.counts", "pvp.cps", "pvp.ping", "armor", "effects", "opt.particles", "opt.weather");
-        set(0, "wings", "halo", "hat", "aura", "orbs", "sky", "trail", "steps", "ambient", "ui.preview");
-        Optimizer.pvpVideo();
-        Config.save();
-    }
-
     public static void showcase() {
         set(1, "wings", "halo", "aura", "orbs", "sky", "trail", "wings.glow", "halo.glow");
         set(0, "opt.particles");

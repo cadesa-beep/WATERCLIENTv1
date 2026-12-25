@@ -10,8 +10,7 @@
     "ItemStateMixin",
     "ItemRendererMixin",
     "ChatMixin",
-    "TabAccessor",
-    "AfkRenderMixin"
+    "TabAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

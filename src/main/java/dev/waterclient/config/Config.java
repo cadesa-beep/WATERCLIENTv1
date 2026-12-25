@@ -2,7 +2,6 @@ package dev.waterclient.config;
 
 
 import dev.waterclient.render.Capes;
-import dev.waterclient.world.Afk;
 import dev.waterclient.world.ItemRules;
 import dev.waterclient.world.Presets;
 import dev.waterclient.world.Optimizer;
@@ -49,8 +48,8 @@ public final class Config {
     }
 
     public static final String[] GROUPS = {"Cosmetics", "World", "Combat", "HUD", "Client", "Presets"};
-    public static final String[][] SECTIONS = {{"Wings", "Halo", "Capes", "Extras", "Particles"}, {"Sky", "Blocks", "Hitboxes", "Items"},
-            {"Combat", "PvP"}, {"HUD", "Status", "AppleSkin", "Chat", "Tab"}, {"Optimization", "AFK", "Sounds", "Client"}, {"Presets"}};
+    public static final String[][] SECTIONS = {{"Wings", "Halo", "Capes", "Extras", "Particles"}, {"Light", "Sky", "Blocks", "Hitboxes", "Items"},
+            {"Combat"}, {"HUD", "AppleSkin", "Chat", "Tab"}, {"Optimization", "Sounds", "Client"}, {"Presets"}};
     private static final Map<String, Option> OPTIONS = new LinkedHashMap<>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static String cat;
@@ -133,6 +132,9 @@ public final class Config {
         slider("outline.fill", "Block fill opacity", .15f, 0f, .8f);
         toggle("outline.pulse", "Block outline pulse", false);
         toggle("outline.rainbow", "Block outline rainbow", false);
+
+        cat = "Light";
+        toggle("fullbright", "Fullbright", false);
 
         cat = "Sky";
         toggle("sky", "Custom sky", false);
@@ -281,31 +283,8 @@ public final class Config {
         toggle("opt.auto", "Pause cosmetics on low FPS", true);
         slider("opt.auto.fps", "Pause below FPS", 45f, 20f, 240f);
 
-        cat = "Status";
-        toggle("effects", "Potion effect timers", true);
-        toggle("effects.flash", "Flash when nearly over", true);
-        hud("effects", 100, 30, 1f);
-        toggle("armor", "Armour durability", true);
-        toggle("armor.percent", "Show as percent", true);
-        slider("armor.warn", "Warn below %", 15f, 0f, 60f);
-        toggle("armor.sound", "Warning sound", true);
-        hud("armor", 0, 55, 1f);
-        toggle("mend", "Mend helper", true);
-        hud("mend", 100, 65, 1f);
-
-        cat = "PvP";
-        action("pvp.video", "Apply PvP view settings", () -> Optimizer.pvpVideo());
-        toggle("pvp.counts", "Totem, pearl, gapple counts", true);
-        toggle("pvp.cps", "Clicks per second", true);
-        toggle("pvp.ping", "Ping", true);
-        toggle("pvp.coords", "Coordinates", false);
-        color("pvp.color", "Text colour", 0xFFE8F6FF);
-        toggle("pvp.totemwarn", "Warn when no totem in offhand", false);
-        hud("pvp", 0, 35, 1f);
-
         cat = "Presets";
         action("preset.fps", "Max FPS", () -> Presets.maxFps());
-        action("preset.pvp", "PvP", () -> Presets.pvp());
         action("preset.style", "Cosmetic showcase", () -> Presets.showcase());
         action("preset.default", "Reset everything to default", () -> Presets.defaults());
         for (int i = 1; i <= 3; i++) {
@@ -314,12 +293,6 @@ public final class Config {
             action("preset.load" + i, "Load slot " + i, () -> Presets.load(slot));
         }
 
-        cat = "AFK";
-        action("afk.now", "Start AFK mode now", () -> Afk.start(net.minecraft.client.Minecraft.getInstance()));
-        slider("afk.auto", "Auto AFK after minutes (0 = off)", 0f, 0f, 30f);
-        slider("afk.fps", "AFK frame cap", 10f, 10f, 30f);
-        toggle("afk.damage", "Wake up if I take damage", true);
-
         cat = "Client";
         choice("perf.quality", "Detail", 1, "Low", "Medium", "High");
         slider("perf.rate", "Cosmetic animation rate", 30f, 10f, 60f);
@@ -327,6 +300,7 @@ public final class Config {
         slider("ui.anim", "Animation speed", 1f, .25f, 3f);
         slider("ui.dim", "Background dim", .45f, 0f, .85f);
         toggle("ui.preview", "Live preview", false);
+        toggle("ui.waves", "Animated water in menu", true);
         slider("glow.strength", "Glow strength", 1f, 0f, 2f);
     }
 
