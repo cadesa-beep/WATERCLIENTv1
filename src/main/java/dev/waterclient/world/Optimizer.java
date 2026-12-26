@@ -7,6 +7,10 @@ import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.Mob;
+
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -21,6 +25,9 @@ public final class Optimizer {
         mc.options.entityShadows().set(false);
         mc.options.biomeBlendRadius().set(0);
         mc.options.enableVsync().set(false);
+        mc.options.ambientOcclusion().set(false);
+        mc.options.menuBackgroundBlurriness().set(0);
+        mc.options.framerateLimit().set(260);
         mc.options.particles().set(ParticleStatus.MINIMAL);
         mc.options.entityDistanceScaling().set(0.75);
         mc.options.save();
@@ -36,7 +43,7 @@ public final class Optimizer {
                 "burst", "shockwave", "ui.preview", "outline.pulse", "outline.rainbow"}) {
             Config.option(key).value = 0;
         }
-        for (String key : new String[]{"opt.particles", "opt.cull", "opt.weather", "opt.xp", "opt.arrows"}) {
+        for (String key : new String[]{"opt.particles", "opt.cull", "opt.weather", "opt.xp", "opt.arrows", "opt.adaptive"}) {
             Config.option(key).value = 1;
         }
         Config.option("perf.quality").value = 0;
@@ -62,19 +69,46 @@ public final class Optimizer {
         savedLimit = -1;
     }
 
+    private static final Map<EntityType<?>, Integer> DRAWN = new HashMap<>();
+    private static int items;
+    private static double reach = 1;
+
+    /** Called once per frame before the world is drawn. */
+    public static void newFrame() {
+        DRAWN.clear();
+        items = 0;
+    }
+
+    /** Eases culling distances down while below the target and back up once above it. */
+    private static void adapt(Minecraft mc) {
+        if (!Config.on("opt.adaptive")) reach = 1;
+        else if (mc.getFps() < Config.num("opt.adaptive.fps")) reach = Math.max(.4, reach - .01);
+        else reach = Math.min(1, reach + .005);
+    }
+
+    private static boolean overCap(Entity e) {
+        if (e instanceof ItemEntity) {
+            int max = Config.pick("opt.maxitems");
+            return max > 0 && ++items > max;
+        }
+        int max = Config.pick("opt.maxmobs");
+        return max > 0 && e instanceof Mob && DRAWN.merge(e.getType(), 1, Integer::sum) > max;
+    }
+
     public static boolean hide(Entity e, double camX, double camY, double camZ) {
-        if (e instanceof ItemEntity item && Config.on("items") && ItemRules.of(item.getItem()).hide()) return true;
         if (e instanceof Player) return false;
         if (e instanceof ExperienceOrb && Config.on("opt.xp")) return true;
         if (e instanceof ArmorStand && Config.on("opt.stands")) return true;
         if (Config.on("opt.arrows") && e.getType() == EntityType.ARROW && e.distanceToSqr(camX, camY, camZ) > 24 * 24) return true;
-        if (!Config.on("opt.cull")) return false;
+        if (!Config.on("opt.cull")) return overCap(e);
         double max = Config.num(e instanceof ItemEntity ? "opt.cull.items"
                 : e instanceof ArmorStand || e instanceof ItemFrame ? "opt.cull.decor" : "opt.cull.mobs");
-        return e.distanceToSqr(camX, camY, camZ) > max * max;
+        max *= reach;
+        return e.distanceToSqr(camX, camY, camZ) > max * max || overCap(e);
     }
 
     public static void tick(Minecraft mc) {
+        adapt(mc);
         if (mc.level != null && Config.on("opt.weather")) {
             mc.level.setRainLevel(0);
             mc.level.setThunderLevel(0);

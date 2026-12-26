@@ -7,10 +7,9 @@
     "StringDecomposerMixin",
     "EntityCullMixin",
     "ParticleMixin",
-    "ItemStateMixin",
-    "ItemRendererMixin",
     "ChatMixin",
-    "TabAccessor"
+    "TabAccessor",
+    "FrameMixin"
   ],
   "injectors": {
     "defaultRequire": 1

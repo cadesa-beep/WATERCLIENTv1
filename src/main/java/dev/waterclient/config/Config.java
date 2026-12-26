@@ -2,7 +2,6 @@ package dev.waterclient.config;
 
 
 import dev.waterclient.render.Capes;
-import dev.waterclient.world.ItemRules;
 import dev.waterclient.world.Presets;
 import dev.waterclient.world.Optimizer;
 import com.google.gson.Gson;
@@ -48,7 +47,7 @@ public final class Config {
     }
 
     public static final String[] GROUPS = {"Cosmetics", "World", "Combat", "HUD", "Client", "Presets"};
-    public static final String[][] SECTIONS = {{"Wings", "Halo", "Capes", "Extras", "Particles"}, {"Light", "Sky", "Blocks", "Hitboxes", "Items"},
+    public static final String[][] SECTIONS = {{"Wings", "Halo", "Capes", "Extras", "Particles"}, {"Light", "Sky", "Blocks", "Hitboxes"},
             {"Combat"}, {"HUD", "AppleSkin", "Chat", "Tab"}, {"Optimization", "Sounds", "Client"}, {"Presets"}};
     private static final Map<String, Option> OPTIONS = new LinkedHashMap<>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -230,20 +229,6 @@ public final class Config {
         toggle("food.text", "Hunger and saturation numbers", false);
         color("food.text.c", "Number colour", 0xFFFFFFFF);
 
-        cat = "Items";
-        toggle("items", "Custom dropped items", false);
-        slider("items.scale", "All items: size", 1f, .25f, 4f);
-        toggle("items.beam", "All items: beam", false);
-        color("items.color", "All items: beam colour", 0xC035D0FF);
-        text("item.id", "Item ID to customise", "");
-        action("item.load", "Use the item in my hand", () -> ItemRules.loadHeld());
-        slider("item.scale", "This item: size", 1.5f, .25f, 4f);
-        toggle("item.beam", "This item: beam", true);
-        color("item.color", "This item: beam colour", 0xE0FFD83D);
-        toggle("item.hide", "This item: hide it", false);
-        action("item.save", "Save rule for this item", () -> ItemRules.save());
-        action("item.delete", "Delete rule for this item", () -> ItemRules.delete());
-
         cat = "Chat";
         toggle("chat", "Better chat", true);
         toggle("chat.time", "Timestamps", true);
@@ -270,6 +255,10 @@ public final class Config {
         action("opt.video", "Apply fast video settings", () -> Optimizer.fastVideo());
         toggle("opt.unfocused", "Limit FPS when tabbed out", true);
         slider("opt.unfocused.fps", "Tabbed-out FPS", 30f, 10f, 60f);
+        toggle("opt.adaptive", "Shrink distances when FPS drops", true);
+        slider("opt.adaptive.fps", "Target FPS", 90f, 30f, 240f);
+        slider("opt.maxmobs", "Max of one mob drawn (0 = all)", 0f, 0f, 64f);
+        slider("opt.maxitems", "Max dropped items drawn (0 = all)", 0f, 0f, 200f);
         toggle("opt.xp", "Hide XP orbs", false);
         toggle("opt.arrows", "Hide far arrows", false);
         toggle("opt.stands", "Hide all armour stands", false);
@@ -294,6 +283,7 @@ public final class Config {
         }
 
         cat = "Client";
+        toggle("container.close", "Close without packet button", true);
         choice("perf.quality", "Detail", 1, "Low", "Medium", "High");
         slider("perf.rate", "Cosmetic animation rate", 30f, 10f, 60f);
         color("ui.accent", "Menu accent", 0xFF35D0FF);

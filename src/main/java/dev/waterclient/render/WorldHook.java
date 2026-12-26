@@ -5,7 +5,6 @@ import dev.waterclient.world.Webs;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import dev.waterclient.world.ItemRules;
 import dev.waterclient.world.Optimizer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -101,19 +100,6 @@ public final class WorldHook {
                 float fill = Config.num("outline.fill") * pulse;
                 if (fill > 0) batch.box(x0, y0, z0, x1, y1, z1, alpha(c, fill), false);
                 batch.boxEdges(x0, y0, z0, x1, y1, z1, Config.num("outline.width"), alpha(c, pulse));
-            }
-        }
-
-        if (Config.on("items")) {
-            for (Entity e : mc.level.entitiesForRendering()) {
-                if (!(e instanceof ItemEntity item) || e.distanceToSqr(mc.player) > 48 * 48) continue;
-                ItemRules.Rule rule = ItemRules.of(item.getItem());
-                if (!rule.beam() || rule.hide()) continue;
-                Vec3 p = item.getPosition(pt).subtract(cam);
-                float x = (float) p.x, y = (float) p.y, z = (float) p.z;
-                batch.quad(v(x - .04f, y, z), v(x + .04f, y, z), v(x + .04f, y + 2.5f, z), v(x - .04f, y + 2.5f, z), rule.color(), true);
-                batch.quad(v(x, y, z - .04f), v(x, y, z + .04f), v(x, y + 2.5f, z + .04f), v(x, y + 2.5f, z - .04f), rule.color(), true);
-                batch.ring(v(x, y + .05f, z), .35f * rule.scale(), .04f, 24, 0, 0, rule.color(), true);
             }
         }
 

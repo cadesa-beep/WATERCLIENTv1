@@ -6,6 +6,7 @@ import dev.waterclient.render.WorldHook;
 import dev.waterclient.gui.MenuScreen;
 import dev.waterclient.gui.AppleSkin;
 import dev.waterclient.gui.BetterTab;
+import dev.waterclient.gui.ContainerClose;
 import dev.waterclient.world.Optimizer;
 import dev.waterclient.world.Fullbright;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -45,6 +46,7 @@ public final class WaterClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        ContainerClose.register();
         KeyMapping menu = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.waterclient.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
 
